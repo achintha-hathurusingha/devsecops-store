@@ -529,7 +529,51 @@ package-frontend:
 
       (cd /tmp/frontend-layer/usr/share/nginx/html && find . -type f | LC_ALL=C sort | xargs sha256sum) > images/frontend-packaged-dist.sha256
       diff -u images/frontend-input-dist.sha256 images/frontend-packaged-dist.sha256
-      rm -rf /tmp/frontend-oci /tmp/frontend-layer /tmp/frontend-layer-entries.txt
+
+      # Static OCI archive & configuration regression guard (distinct from container runtime tests; no docker.sock)
+      grep -Fq 'BACKEND_UPSTREAM=http://backend:8080' images/frontend-config.json
+      grep -Fq 'NGINX_ENVSUBST_FILTER=^BACKEND_UPSTREAM$' images/frontend-config.json
+
+      tmpl_dir_mode=""
+      tmpl_file_mode=""
+      tmpl_blob=""
+      for layer_hash in $(grep -o 'sha256:[0-9a-f]\{64\}' images/frontend-manifest.json | sed -n '2,$p' | cut -d: -f2); do
+        blob="/tmp/frontend-oci/blobs/sha256/$layer_hash"
+        tar -tvzf "$blob" > /tmp/frontend-layer-meta.txt
+        dmode=$(awk '$NF ~ /^(\.\/)?etc\/nginx\/templates\/?$/ { m=$1 } END { if (m) print m }' /tmp/frontend-layer-meta.txt)
+        fmode=$(awk '$NF ~ /^(\.\/)?etc\/nginx\/templates\/default\.conf\.template$/ { m=$1 } END { if (m) print m }' /tmp/frontend-layer-meta.txt)
+        if [ -n "$dmode" ]; then tmpl_dir_mode="$dmode"; fi
+        if [ -n "$fmode" ]; then tmpl_file_mode="$fmode"; tmpl_blob="$blob"; fi
+      done
+
+      echo "Effective OCI layer mode for /etc/nginx/templates: $tmpl_dir_mode"
+      echo "Effective OCI layer mode for default.conf.template: $tmpl_file_mode"
+      case "$tmpl_dir_mode" in
+        drwxr-xr-x) ;;
+        *) echo "ERROR: /etc/nginx/templates must be drwxr-xr-x (got '$tmpl_dir_mode')"; exit 1 ;;
+      esac
+      case "$tmpl_file_mode" in
+        -r--r--r--) ;;
+        *) echo "ERROR: default.conf.template must be -r--r--r-- (got '$tmpl_file_mode')"; exit 1 ;;
+      esac
+
+      test -n "$tmpl_blob"
+      rm -rf /tmp/frontend-tmpl
+      mkdir -p /tmp/frontend-tmpl
+      tar -xzf "$tmpl_blob" -C /tmp/frontend-tmpl
+      packaged_tmpl="/tmp/frontend-tmpl/etc/nginx/templates/default.conf.template"
+      test -s "$packaged_tmpl"
+      cmp -s frontend/nginx.ci.conf.template "$packaged_tmpl"
+      grep -Fq 'location = /healthz' "$packaged_tmpl"
+      grep -Fq 'proxy_pass ${BACKEND_UPSTREAM}/api/;' "$packaged_tmpl"
+      grep -Fq 'proxy_pass ${BACKEND_UPSTREAM}/actuator/;' "$packaged_tmpl"
+      grep -Fq 'X-Content-Type-Options "nosniff" always;' "$packaged_tmpl"
+      grep -Fq 'X-Frame-Options "SAMEORIGIN" always;' "$packaged_tmpl"
+      grep -Fq 'Referrer-Policy "strict-origin-when-cross-origin" always;' "$packaged_tmpl"
+      grep -Fq 'try_files $uri $uri/ /index.html;' "$packaged_tmpl"
+      echo "Static OCI layer permission & template checks passed (live HTTP/proxy behavior verified separately in staging runtime tests)."
+
+      rm -rf /tmp/frontend-oci /tmp/frontend-layer /tmp/frontend-tmpl /tmp/frontend-layer-entries.txt /tmp/frontend-layer-meta.txt
 
   artifacts:
     when: on_success
