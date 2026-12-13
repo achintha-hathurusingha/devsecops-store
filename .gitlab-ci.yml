@@ -780,7 +780,9 @@ testing-connectivity:
   inherit:
     default: false
 
-  dependencies: []
+  dependencies:
+    - package-backend
+    - package-frontend
 
   environment:
     name: testing
@@ -813,7 +815,7 @@ testing-connectivity:
       export LC_ALL=C
 
       ssh_test() {
-        timeout 15s ssh -F /dev/null \
+        timeout "${SSH_TEST_TIMEOUT:-15s}" ssh -F /dev/null \
           -i "$TESTING_SSH_PRIVATE_KEY" \
           -o IdentitiesOnly=yes \
           -o IdentityAgent=none \
@@ -953,34 +955,52 @@ testing-connectivity:
 
       echo "SUMMARY: 12/12 SSH security tests passed"
 
-      # Binary artifact transfer test
-      probe=$(mktemp)
+      # OCI artifact transfer
 
-      printf '\000\001\002\377GitLab-CI\n' > "$probe"
+      test -s images/backend.oci.tar
+      test -s images/frontend.oci.tar
 
-      size=$(wc -c < "$probe" | tr -d '[:space:]')
-      hash=$(sha256sum "$probe" | cut -d' ' -f1)
+      upload_oci() {
+        file="$1"
+        filename=$(basename "$file")
 
-      echo "Testing binary artifact transfer"
-      echo "Size: $size"
-      echo "SHA256: $hash"
+        size=$(wc -c < "$file" | tr -d '[:space:]')
+        hash=$(sha256sum "$file" | cut -d' ' -f1)
 
-      output=$(ssh_test -T "$TARGET" \
-        "upload-artifact $CI_PIPELINE_ID probe.txt $size $hash" \
-        < "$probe")
+        echo "Uploading: $filename"
+        echo "Pipeline: $CI_PIPELINE_ID"
+        echo "Size: $size bytes"
+        echo "SHA256: $hash"
 
-      printf '%s\n' "$output"
+        start=$(date +%s)
 
-      printf '%s\n' "$output" | grep -Fxq \
-        "UPLOAD OK: $CI_PIPELINE_ID.probe.txt"
+        output=$(SSH_TEST_TIMEOUT=200s ssh_test -T "$TARGET" \
+          "upload-artifact $CI_PIPELINE_ID $filename $size $hash" \
+          < "$file")
 
-      printf '%s\n' "$output" | grep -Fxq "SHA256: $hash"
+        printf '%s\n' "$output"
 
-      rm -f "$probe"
+        printf '%s\n' "$output" | grep -Fxq \
+          "UPLOAD OK: $CI_PIPELINE_ID.$filename"
 
-      echo "PASS: Binary artifact transfer"
+        printf '%s\n' "$output" | grep -Fxq \
+          "Bytes: $size"
 
-  timeout: 5m
+        printf '%s\n' "$output" | grep -Fxq \
+          "SHA256: $hash"
+
+        end=$(date +%s)
+
+        echo "Transfer duration: $((end - start)) seconds"
+        echo "PASS: $filename transferred"
+      }
+
+      upload_oci images/backend.oci.tar
+      upload_oci images/frontend.oci.tar
+
+      echo "SUMMARY: Both OCI images transferred successfully"
+
+  timeout: 15m
   allow_failure: false
 
 # Release verification: proves that the exact OCI archives packaged by package-* are the
