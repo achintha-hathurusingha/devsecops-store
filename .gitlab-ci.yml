@@ -5,6 +5,7 @@ stages:
   - security
   - package
   - image-security
+  - runtime-test
   - release
 
 default:
@@ -767,6 +768,62 @@ scan-image-frontend:
     EXPECT_RUNTIME_TYPE: ""
     EXPECT_RUNTIME_PURL: ""
     EXPECT_RUNTIME_MIN: "0"
+
+testing-connectivity:
+  stage: runtime-test
+
+  image: node:24-bookworm-slim
+
+  tags:
+    - devops-runner-01
+
+  inherit:
+    default: false
+
+  dependencies: []
+
+  environment:
+    name: testing
+    deployment_tier: testing
+    action: verify
+
+  resource_group: testing-runtime
+
+  variables:
+    GIT_STRATEGY: none
+
+  rules:
+    - if: '$CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_BRANCH == "feature/container-image-security"'
+
+  before_script:
+    - test -s "$TESTING_SSH_PRIVATE_KEY"
+    - test -s "$TESTING_SSH_KNOWN_HOSTS"
+    - test "$TESTING_HOST" = "10.8.158.62"
+    - test "$TESTING_USER" = "deployer"
+    - chmod 600 "$TESTING_SSH_PRIVATE_KEY"
+    - |
+      if ! command -v ssh >/dev/null; then
+        apt-get update
+        apt-get install -y --no-install-recommends openssh-client
+      fi
+
+  script:
+    - |
+      ssh -F /dev/null -T \
+        -i "$TESTING_SSH_PRIVATE_KEY" \
+        -o IdentitiesOnly=yes \
+        -o IdentityAgent=none \
+        -o BatchMode=yes \
+        -o ConnectTimeout=10 \
+        -o StrictHostKeyChecking=yes \
+        -o HostKeyAlgorithms=ssh-ed25519 \
+        -o GlobalKnownHostsFile=/dev/null \
+        -o UserKnownHostsFile="$TESTING_SSH_KNOWN_HOSTS" \
+        "$TESTING_USER@$TESTING_HOST" \
+        health-check
+
+  timeout: 5m
+  allow_failure: false
 
 # Release verification: proves that the exact OCI archives packaged by package-* are the
 # ones that were scanned by scan-image-*. It never rebuilds, retags or publishes anything.
