@@ -926,9 +926,30 @@ testing-connectivity:
         exit 1
       fi
 
-      # Test 12: SFTP subsystem
-      expect_denied "SFTP subsystem" \
-        -T -s "$TARGET" sftp
+      # Test 12: SFTP protocol rejection
+      tmpdir=$(mktemp -d)
+      rc=0
+
+      # Send a valid SFTP version 3 initialization packet.
+      printf '\000\000\000\005\001\000\000\000\003' |
+        ssh_test -vv -T -s "$TARGET" sftp \
+          >"$tmpdir/stdout" \
+          2>"$tmpdir/stderr" || rc=$?
+
+      if [ "$rc" -eq 1 ] &&
+         grep -Fq 'Authenticated to ' "$tmpdir/stderr" &&
+         grep -Fq 'subsystem request accepted' "$tmpdir/stderr" &&
+         grep -Fq 'Exit status 1' "$tmpdir/stderr" &&
+         [ ! -s "$tmpdir/stdout" ]; then
+        echo "PASS: SFTP protocol rejected"
+      else
+        echo "FAIL: SFTP subsystem (exit=$rc)"
+        tail -n 30 "$tmpdir/stderr"
+        rm -rf "$tmpdir"
+        exit 1
+      fi
+
+      rm -rf "$tmpdir"
 
       echo "SUMMARY: 12/12 SSH security tests passed"
 
