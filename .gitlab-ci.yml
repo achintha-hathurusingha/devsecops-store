@@ -809,18 +809,128 @@ testing-connectivity:
 
   script:
     - |
-      ssh -F /dev/null -T \
-        -i "$TESTING_SSH_PRIVATE_KEY" \
-        -o IdentitiesOnly=yes \
-        -o IdentityAgent=none \
-        -o BatchMode=yes \
-        -o ConnectTimeout=10 \
-        -o StrictHostKeyChecking=yes \
-        -o HostKeyAlgorithms=ssh-ed25519 \
-        -o GlobalKnownHostsFile=/dev/null \
-        -o UserKnownHostsFile="$TESTING_SSH_KNOWN_HOSTS" \
-        "$TESTING_USER@$TESTING_HOST" \
-        health-check
+      set -eu
+      export LC_ALL=C
+
+      ssh_test() {
+        timeout 15s ssh -F /dev/null \
+          -i "$TESTING_SSH_PRIVATE_KEY" \
+          -o IdentitiesOnly=yes \
+          -o IdentityAgent=none \
+          -o BatchMode=yes \
+          -o ConnectTimeout=10 \
+          -o StrictHostKeyChecking=yes \
+          -o HostKeyAlgorithms=ssh-ed25519 \
+          -o GlobalKnownHostsFile=/dev/null \
+          -o UserKnownHostsFile="$TESTING_SSH_KNOWN_HOSTS" \
+          "$@"
+      }
+
+      TARGET="$TESTING_USER@$TESTING_HOST"
+
+      # Test 1: Authorized operation
+      output=$(ssh_test -T "$TARGET" health-check)
+      printf '%s\n' "$output"
+
+      printf '%s\n' "$output" | grep -Fxq \
+        "Testing deployment channel: OK"
+      printf '%s\n' "$output" | grep -Fxq \
+        "User: deployer"
+      printf '%s\n' "$output" | grep -Fxq \
+        "UID: 1001"
+
+      echo "PASS: Authorized health-check"
+
+      # Helper for unauthorized command tests
+      expect_denied() {
+        label="$1"
+        shift
+        rc=0
+
+        output=$(ssh_test "$@" </dev/null 2>&1) || rc=$?
+
+        if [ "$rc" -eq 1 ] &&
+           printf '%s\n' "$output" | grep -Fq \
+             "ERROR: Unauthorized deployment command"; then
+          echo "PASS: $label rejected"
+        else
+          echo "FAIL: $label (exit=$rc)"
+          exit 1
+        fi
+      }
+
+      # Tests 2-7: Unauthorized commands
+      expect_denied "Identity command" \
+        -T "$TARGET" whoami
+
+      expect_denied "Directory listing" \
+        -T "$TARGET" "ls -la"
+
+      expect_denied "Shell execution" \
+        -T "$TARGET" bash
+
+      expect_denied "Sudo execution" \
+        -T "$TARGET" "sudo -n id"
+
+      expect_denied "Docker execution" \
+        -T "$TARGET" "docker ps"
+
+      expect_denied "Command chaining" \
+        -T "$TARGET" "health-check; id"
+
+      # Test 8: Shell without a command
+      expect_denied "Shell session" \
+        -T "$TARGET"
+
+      # Test 9: PTY allocation
+      rc=0
+      output=$(ssh_test -tt "$TARGET" health-check \
+        </dev/null 2>&1) || rc=$?
+
+      if { [ "$rc" -eq 0 ] || [ "$rc" -eq 255 ]; } &&
+         printf '%s\n' "$output" | grep -Fq \
+           "PTY allocation request failed"; then
+        echo "PASS: PTY allocation rejected"
+      else
+        echo "FAIL: PTY restriction (exit=$rc)"
+        exit 1
+      fi
+
+      # Test 10: Direct TCP forwarding
+      rc=0
+      output=$(ssh_test -W 127.0.0.1:22 "$TARGET" \
+        </dev/null 2>&1) || rc=$?
+
+      if [ "$rc" -eq 255 ] &&
+         printf '%s\n' "$output" | grep -Fq \
+           "administratively prohibited"; then
+        echo "PASS: Direct TCP forwarding rejected"
+      else
+        echo "FAIL: TCP forwarding (exit=$rc)"
+        exit 1
+      fi
+
+      # Test 11: Remote port forwarding
+      rc=0
+      output=$(ssh_test -N -T \
+        -o ExitOnForwardFailure=yes \
+        -R 127.0.0.1:0:127.0.0.1:22 \
+        "$TARGET" </dev/null 2>&1) || rc=$?
+
+      if [ "$rc" -eq 255 ] &&
+         printf '%s\n' "$output" | grep -Fq \
+           "remote port forwarding failed"; then
+        echo "PASS: Remote forwarding rejected"
+      else
+        echo "FAIL: Remote forwarding (exit=$rc)"
+        exit 1
+      fi
+
+      # Test 12: SFTP subsystem
+      expect_denied "SFTP subsystem" \
+        -T -s "$TARGET" sftp
+
+      echo "SUMMARY: 12/12 SSH security tests passed"
 
   timeout: 5m
   allow_failure: false
