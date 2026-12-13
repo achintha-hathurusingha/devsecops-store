@@ -953,6 +953,33 @@ testing-connectivity:
 
       echo "SUMMARY: 12/12 SSH security tests passed"
 
+      # Binary artifact transfer test
+      probe=$(mktemp)
+
+      printf '\000\001\002\377GitLab-CI\n' > "$probe"
+
+      size=$(wc -c < "$probe" | tr -d '[:space:]')
+      hash=$(sha256sum "$probe" | cut -d' ' -f1)
+
+      echo "Testing binary artifact transfer"
+      echo "Size: $size"
+      echo "SHA256: $hash"
+
+      output=$(ssh_test -T "$TARGET" \
+        "upload-artifact $CI_PIPELINE_ID probe.txt $size $hash" \
+        < "$probe")
+
+      printf '%s\n' "$output"
+
+      printf '%s\n' "$output" | grep -Fxq \
+        "UPLOAD OK: $CI_PIPELINE_ID.probe.txt"
+
+      printf '%s\n' "$output" | grep -Fxq "SHA256: $hash"
+
+      rm -f "$probe"
+
+      echo "PASS: Binary artifact transfer"
+
   timeout: 5m
   allow_failure: false
 
