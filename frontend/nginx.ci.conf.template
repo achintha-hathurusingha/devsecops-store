@@ -25,6 +25,7 @@ server {
     }
 
     location /actuator/ {
+        return 503 "phase9a-injected-runtime-failure\n";
         proxy_pass ${BACKEND_UPSTREAM}/actuator/;
         proxy_set_header Host $host;
     }
