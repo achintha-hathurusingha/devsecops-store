@@ -25,12 +25,52 @@ ENV BACKEND_UPSTREAM=http://backend:8080 \
     NGINX_ENVSUBST_FILTER=^BACKEND_UPSTREAM$
 
 USER 0
+
+# Controlled remediation (approved experiment): upgrade Alpine packages on top of the
+# digest-pinned base so published security fixes are applied before the upstream image is rebuilt.
+# The package job builds with --no-cache and forwards the runner proxy as predefined build args
+# (HTTP_PROXY/HTTPS_PROXY/NO_PROXY), which BuildKit does not store in the image config.
+RUN apk upgrade --no-cache
+
 RUN rm -rf /usr/share/nginx/html/*
 
-COPY --chmod=0444 nginx.ci.conf.template /etc/nginx/templates/default.conf.template
+COPY nginx.ci.conf.template /etc/nginx/templates/default.conf.template
+RUN chmod 0755 /etc/nginx/templates && chmod 0444 /etc/nginx/templates/default.conf.template
 COPY dist/ /usr/share/nginx/html/
 
 USER 101:101
+
+# Build-time regression guard (runs as non-root UID 101 during image build; distinct from
+# live container runtime tests): verifies UID 101 can traverse /etc/nginx/templates and read
+# default.conf.template, checks /etc/nginx/conf.d is writable with no world-writable paths,
+# renders the template via 20-envsubst-on-templates.sh into an ephemeral directory, asserts
+# proxy/healthz/SPA/security-header directives, and validates syntax with `nginx -t`.
+RUN set -eu && \
+    test "$(id -u)" = "101" && \
+    test -d /etc/nginx/templates && test -r /etc/nginx/templates && test -x /etc/nginx/templates && \
+    test -r /etc/nginx/templates/default.conf.template && \
+    test -w /etc/nginx/conf.d && \
+    test -z "$(find /etc/nginx/templates /etc/nginx/conf.d /usr/share/nginx/html -perm -0002)" && \
+    mkdir -p /tmp/ci-nginx-test/conf.d && \
+    BACKEND_UPSTREAM="http://127.0.0.1:8080" \
+      NGINX_ENVSUBST_OUTPUT_DIR="/tmp/ci-nginx-test/conf.d" \
+      /docker-entrypoint.d/20-envsubst-on-templates.sh && \
+    rendered="/tmp/ci-nginx-test/conf.d/default.conf" && \
+    test -s "$rendered" && \
+    grep -Fq 'listen 8080;' "$rendered" && \
+    grep -Fq 'server_tokens off;' "$rendered" && \
+    grep -Fq 'location = /healthz' "$rendered" && \
+    grep -Fq 'proxy_pass http://127.0.0.1:8080/api/;' "$rendered" && \
+    grep -Fq 'proxy_set_header Host $host;' "$rendered" && \
+    grep -Fq 'X-Content-Type-Options "nosniff" always;' "$rendered" && \
+    grep -Fq 'X-Frame-Options "SAMEORIGIN" always;' "$rendered" && \
+    grep -Fq 'Referrer-Policy "strict-origin-when-cross-origin" always;' "$rendered" && \
+    grep -Fq 'try_files $uri $uri/ /index.html;' "$rendered" && \
+    sed -e 's|/etc/nginx/conf.d/\*\.conf|/tmp/ci-nginx-test/conf.d/*.conf|' \
+        -e 's|/var/log/nginx/|/tmp/ci-nginx-test/|g' \
+        /etc/nginx/nginx.conf > /tmp/ci-nginx-test/nginx.conf && \
+    nginx -t -e /tmp/ci-nginx-test/error.log -c /tmp/ci-nginx-test/nginx.conf && \
+    rm -rf /tmp/ci-nginx-test /tmp/nginx.pid /tmp/*_temp
 
 EXPOSE 8080
 

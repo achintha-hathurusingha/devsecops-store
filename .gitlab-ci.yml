@@ -4,7 +4,9 @@ stages:
   - analyze
   - security
   - package
-  - publish
+  - image-security
+  - runtime-test
+  - release
 
 default:
   tags:
@@ -87,7 +89,7 @@ integration-backend:
     - build-backend
 
   services:
-    - name: mysql:8.4
+    - name: percona/percona-server@sha256:b07e51c6f1875e52db619aca6cf2da877cadbc22185186396085ef51b3c657df
       alias: mysql
 
   variables:
@@ -402,6 +404,13 @@ package-backend:
       --local context=backend
       --local dockerfile=backend
       --opt filename=Dockerfile.ci
+      --no-cache
+      --opt build-arg:HTTP_PROXY=${HTTP_PROXY:-}
+      --opt build-arg:HTTPS_PROXY=${HTTPS_PROXY:-}
+      --opt build-arg:NO_PROXY=${NO_PROXY:-}
+      --opt build-arg:http_proxy=${http_proxy:-}
+      --opt build-arg:https_proxy=${https_proxy:-}
+      --opt build-arg:no_proxy=${no_proxy:-}
       --output type=oci,dest=images/backend.oci.tar
 
     - test -s images/backend.oci.tar
@@ -476,6 +485,13 @@ package-frontend:
       --local context=frontend
       --local dockerfile=frontend
       --opt filename=Dockerfile.ci
+      --no-cache
+      --opt build-arg:HTTP_PROXY=${HTTP_PROXY:-}
+      --opt build-arg:HTTPS_PROXY=${HTTPS_PROXY:-}
+      --opt build-arg:NO_PROXY=${NO_PROXY:-}
+      --opt build-arg:http_proxy=${http_proxy:-}
+      --opt build-arg:https_proxy=${https_proxy:-}
+      --opt build-arg:no_proxy=${no_proxy:-}
       --output type=oci,dest=images/frontend.oci.tar
 
     - test -s images/frontend.oci.tar
@@ -514,7 +530,51 @@ package-frontend:
 
       (cd /tmp/frontend-layer/usr/share/nginx/html && find . -type f | LC_ALL=C sort | xargs sha256sum) > images/frontend-packaged-dist.sha256
       diff -u images/frontend-input-dist.sha256 images/frontend-packaged-dist.sha256
-      rm -rf /tmp/frontend-oci /tmp/frontend-layer /tmp/frontend-layer-entries.txt
+
+      # Static OCI archive & configuration regression guard (distinct from container runtime tests; no docker.sock)
+      grep -Fq 'BACKEND_UPSTREAM=http://backend:8080' images/frontend-config.json
+      grep -Fq 'NGINX_ENVSUBST_FILTER=^BACKEND_UPSTREAM$' images/frontend-config.json
+
+      tmpl_dir_mode=""
+      tmpl_file_mode=""
+      tmpl_blob=""
+      for layer_hash in $(grep -o 'sha256:[0-9a-f]\{64\}' images/frontend-manifest.json | sed -n '2,$p' | cut -d: -f2); do
+        blob="/tmp/frontend-oci/blobs/sha256/$layer_hash"
+        tar -tvzf "$blob" > /tmp/frontend-layer-meta.txt
+        dmode=$(awk '$NF ~ /^(\.\/)?etc\/nginx\/templates\/?$/ { m=$1 } END { if (m) print m }' /tmp/frontend-layer-meta.txt)
+        fmode=$(awk '$NF ~ /^(\.\/)?etc\/nginx\/templates\/default\.conf\.template$/ { m=$1 } END { if (m) print m }' /tmp/frontend-layer-meta.txt)
+        if [ -n "$dmode" ]; then tmpl_dir_mode="$dmode"; fi
+        if [ -n "$fmode" ]; then tmpl_file_mode="$fmode"; tmpl_blob="$blob"; fi
+      done
+
+      echo "Effective OCI layer mode for /etc/nginx/templates: $tmpl_dir_mode"
+      echo "Effective OCI layer mode for default.conf.template: $tmpl_file_mode"
+      case "$tmpl_dir_mode" in
+        drwxr-xr-x) ;;
+        *) echo "ERROR: /etc/nginx/templates must be drwxr-xr-x (got '$tmpl_dir_mode')"; exit 1 ;;
+      esac
+      case "$tmpl_file_mode" in
+        -r--r--r--) ;;
+        *) echo "ERROR: default.conf.template must be -r--r--r-- (got '$tmpl_file_mode')"; exit 1 ;;
+      esac
+
+      test -n "$tmpl_blob"
+      rm -rf /tmp/frontend-tmpl
+      mkdir -p /tmp/frontend-tmpl
+      tar -xzf "$tmpl_blob" -C /tmp/frontend-tmpl
+      packaged_tmpl="/tmp/frontend-tmpl/etc/nginx/templates/default.conf.template"
+      test -s "$packaged_tmpl"
+      cmp -s frontend/nginx.ci.conf.template "$packaged_tmpl"
+      grep -Fq 'location = /healthz' "$packaged_tmpl"
+      grep -Fq 'proxy_pass ${BACKEND_UPSTREAM}/api/;' "$packaged_tmpl"
+      grep -Fq 'proxy_pass ${BACKEND_UPSTREAM}/actuator/;' "$packaged_tmpl"
+      grep -Fq 'X-Content-Type-Options "nosniff" always;' "$packaged_tmpl"
+      grep -Fq 'X-Frame-Options "SAMEORIGIN" always;' "$packaged_tmpl"
+      grep -Fq 'Referrer-Policy "strict-origin-when-cross-origin" always;' "$packaged_tmpl"
+      grep -Fq 'try_files $uri $uri/ /index.html;' "$packaged_tmpl"
+      echo "Static OCI layer permission & template checks passed (live HTTP/proxy behavior verified separately in staging runtime tests)."
+
+      rm -rf /tmp/frontend-oci /tmp/frontend-layer /tmp/frontend-tmpl /tmp/frontend-layer-entries.txt /tmp/frontend-layer-meta.txt
 
   artifacts:
     when: on_success
@@ -528,45 +588,761 @@ package-frontend:
       - images/frontend-config.json
     expire_in: 7 days
 
-publish-backend:
-  stage: publish
+.scan-image-common:
+  extends: .trivy-common
+  stage: image-security
 
-  image: maven:3.9.9-eclipse-temurin-21-alpine
+  variables:
+    TRIVY_CACHE_DIR: "$CI_PROJECT_DIR/.trivycache"
+    TRIVY_NO_PROGRESS: "true"
+
+  # Separate cache per image scanner so concurrent jobs never overwrite each other.
+  cache:
+    key: "trivy-image-$IMAGE"
+    paths:
+      - .trivycache/
+    policy: pull-push
+
+  # Package jobs only exist on protected refs, so scanning must use the same rule.
+  rules:
+    - if: '$CI_COMMIT_REF_PROTECTED == "true"'
+
+  script:
+    - |
+      set -eu
+      T0=$(date +%s)
+      layout="oci-layout/$IMAGE"
+      archive="images/$IMAGE.oci.tar"
+      mkdir -p reports
+
+      echo "== 1. Verify incoming OCI archive checksum"
+      test -s "$archive"
+      sha256sum -c "$archive.sha256"
+      ls -l "$archive"
+
+      echo "== 2. Extract into dedicated OCI layout directory"
+      rm -rf "$layout"
+      mkdir -p "$layout"
+      tar -xf "$archive" -C "$layout"
+
+      echo "== 3. Validate OCI layout, manifest and image identity"
+      test -s "$layout/oci-layout"
+      grep -Eq '"imageLayoutVersion"' "$layout/oci-layout"
+      cmp "$layout/index.json" "images/$IMAGE-index.json"
+
+      manifest_hash=$(grep -o 'sha256:[0-9a-f]\{64\}' "$layout/index.json" | sed -n '1p' | cut -d: -f2)
+      test -n "$manifest_hash"
+      manifest_blob="$layout/blobs/sha256/$manifest_hash"
+      test "$(sha256sum "$manifest_blob" | cut -d' ' -f1)" = "$manifest_hash"
+      cmp "$manifest_blob" "images/$IMAGE-manifest.json"
+
+      config_hash=$(grep -o 'sha256:[0-9a-f]\{64\}' "$manifest_blob" | sed -n '1p' | cut -d: -f2)
+      test -n "$config_hash"
+      config_blob="$layout/blobs/sha256/$config_hash"
+      test "$(sha256sum "$config_blob" | cut -d' ' -f1)" = "$config_hash"
+      cmp "$config_blob" "images/$IMAGE-config.json"
+
+      layer_count=0
+      for layer_hash in $(grep -o 'sha256:[0-9a-f]\{64\}' "$manifest_blob" | sed -n '2,$p' | cut -d: -f2); do
+        test "$(sha256sum "$layout/blobs/sha256/$layer_hash" | cut -d' ' -f1)" = "$layer_hash"
+        layer_count=$((layer_count + 1))
+      done
+      test "$layer_count" -ge 1
+
+      grep -Eq "\"User\":[[:space:]]*\"$EXPECTED_USER\"" "$config_blob"
+      grep -Eq "\"org.opencontainers.image.title\":[[:space:]]*\"$EXPECTED_TITLE\"" "$config_blob"
+      grep -Eq '"os":[[:space:]]*"linux"' "$config_blob"
+
+      {
+        echo "image=$IMAGE"
+        echo "archive_sha256=$(cut -d' ' -f1 "$archive.sha256")"
+        echo "manifest_digest=sha256:$manifest_hash"
+        echo "config_digest=sha256:$config_hash"
+        echo "layers=$layer_count"
+        echo "user=$EXPECTED_USER"
+        echo "pipeline=$CI_PIPELINE_ID"
+        echo "commit=$CI_COMMIT_SHA"
+      } | tee "reports/$IMAGE-image-identity.txt"
+
+      echo "== 4. Full vulnerability scan (JSON is the source of truth)"
+      trivy --version
+      trivy image --input "$layout" \
+        --scanners vuln --list-all-pkgs \
+        --exit-code 0 \
+        --format json --output "reports/$IMAGE-image-vulnerabilities.json"
+      trivy convert --format table \
+        --output "reports/$IMAGE-image-vulnerabilities.txt" \
+        "reports/$IMAGE-image-vulnerabilities.json"
+      cat "reports/$IMAGE-image-vulnerabilities.txt"
+
+      echo "== 5. Scan completeness: OS and runtime packages must be detected"
+      vj="reports/$IMAGE-image-vulnerabilities.json"
+      grep -Eq "\"Family\":[[:space:]]*\"$EXPECTED_OS\"" "$vj"
+      grep -Eq '"Class":[[:space:]]*"os-pkgs"' "$vj"
+      os_pkgs=$(grep -c "pkg:$EXPECTED_OS_PURL/" "$vj" || true)
+      echo "Detected $EXPECTED_OS_PURL package references: $os_pkgs"
+      test "$os_pkgs" -ge 5
+      if [ -n "$EXPECT_RUNTIME_TYPE" ]; then
+        grep -Eq '"Class":[[:space:]]*"lang-pkgs"' "$vj"
+        grep -Eq "\"Type\":[[:space:]]*\"$EXPECT_RUNTIME_TYPE\"" "$vj"
+        rt_pkgs=$(grep -c "pkg:$EXPECT_RUNTIME_PURL/" "$vj" || true)
+        echo "Detected $EXPECT_RUNTIME_PURL package references: $rt_pkgs"
+        test "$rt_pkgs" -ge "$EXPECT_RUNTIME_MIN"
+      fi
+
+      echo "== 6. CycloneDX container SBOM"
+      trivy image --input "$layout" \
+        --skip-db-update --skip-java-db-update \
+        --format cyclonedx --output "reports/$IMAGE-image-sbom.cdx.json"
+      test -s "reports/$IMAGE-image-sbom.cdx.json"
+      grep -Eq '"bomFormat":[[:space:]]*"CycloneDX"' "reports/$IMAGE-image-sbom.cdx.json"
+
+      echo "== 7. Embedded secret scan (values redacted in output)"
+      secret_status=0
+      trivy image --input "$layout" \
+        --scanners secret \
+        --exit-code 1 \
+        --format json --output "reports/$IMAGE-image-secrets.json" || secret_status=$?
+      trivy convert --format table \
+        --output "reports/$IMAGE-image-secrets.txt" \
+        "reports/$IMAGE-image-secrets.json" || true
+      echo "Secret scan exit status: $secret_status"
+
+      # Mandatory gate: not controlled by any variable, so it cannot be switched off from
+      # pipeline, schedule or project variables. Same policy as sca-backend / sca-frontend
+      # (no --ignore-unfixed, no ignore files).
+      echo "== 8. HIGH/CRITICAL enforcement (mandatory)"
+      vuln_status=0
+      trivy image --input "$layout" \
+        --skip-db-update --skip-java-db-update \
+        --scanners vuln --severity HIGH,CRITICAL \
+        --exit-code 1 || vuln_status=$?
+      echo "Vulnerability gate exit status: $vuln_status"
+
+      echo "== Metrics"
+      echo "Scan job body duration: $(( $(date +%s) - T0 ))s"
+      du -sh .trivycache "$archive" reports || true
+
+      if [ "$secret_status" -ne 0 ] || [ "$vuln_status" -ne 0 ]; then
+        echo "Image security gate failed (secrets=$secret_status vulnerabilities=$vuln_status)"
+        exit 1
+      fi
+      echo "Image security gate passed"
+
+  artifacts:
+    when: always
+    paths:
+      - reports/
+    expire_in: 30 days
+
+scan-image-backend:
+  extends: .scan-image-common
 
   needs:
-    - job: build-backend
+    - job: package-backend
       artifacts: true
 
-    - job: integration-backend
-      artifacts: false
+  variables:
+    IMAGE: backend
+    EXPECTED_USER: "10001:10001"
+    EXPECTED_TITLE: modern-devops-store-backend
+    EXPECTED_OS: ubuntu
+    EXPECTED_OS_PURL: deb
+    EXPECT_RUNTIME_TYPE: jar
+    EXPECT_RUNTIME_PURL: maven
+    EXPECT_RUNTIME_MIN: "10"
 
-    - job: sonar-backend
-      artifacts: false
+scan-image-frontend:
+  extends: .scan-image-common
 
-    - job: sca-backend
-      artifacts: false
+  needs:
+    - job: package-frontend
+      artifacts: true
 
-    - job: secret-detection
-      artifacts: false
+  variables:
+    IMAGE: frontend
+    EXPECTED_USER: "101:101"
+    EXPECTED_TITLE: modern-devops-store-frontend
+    EXPECTED_OS: alpine
+    EXPECTED_OS_PURL: apk
+    EXPECT_RUNTIME_TYPE: ""
+    EXPECT_RUNTIME_PURL: ""
+    EXPECT_RUNTIME_MIN: "0"
 
-    - job: package-backend
-      artifacts: false
+# Phase 9C: Mandatory runtime dependency image vulnerability gate (Percona 8.4 + Valkey 8 Alpine).
+# Scans exact pinned linux/amd64 digests, retains unmodified Trivy reports + CycloneDX SBOMs,
+# and enforces zero CRITICAL, zero fixable HIGH, zero unapproved HIGH, and 30-day expiring
+# testing-only risk acceptance via scripts/ci/evaluate-runtime-deps.py.
+scan-runtime-dependencies:
+  stage: image-security
+
+  image:
+    name: aquasec/trivy:0.77.0
+    entrypoint: [""]
+
+  variables:
+    TRIVY_CACHE_DIR: "$CI_PROJECT_DIR/.trivycache"
+    MYSQL_DEP_REPO: "percona/percona-server"
+    MYSQL_DEP_DIGEST: "sha256:b07e51c6f1875e52db619aca6cf2da877cadbc22185186396085ef51b3c657df"
+    REDIS_DEP_REPO: "valkey/valkey"
+    REDIS_DEP_DIGEST: "sha256:bed06242130285d540e3ab29a3a4128b72a05aeef0753d89320d5c1bd9a3998f"
+
+  cache:
+    key: "trivy-scan-runtime-dependencies"
+    paths:
+      - .trivycache/
+    policy: pull-push
+
+  needs: []
 
   rules:
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_COMMIT_REF_PROTECTED == "true"'
 
   allow_failure: false
 
   script:
-    - echo "Starting backend release verification"
-    - test -s backend/target/modern-devops-store.jar
-    - ls -lh backend/target/modern-devops-store.jar
-    - mkdir -p release
-    - sha256sum backend/target/modern-devops-store.jar > release/SHA256SUMS
-    - cat release/SHA256SUMS
-    - echo "Dry-run release verification completed"
+    - |
+      set -eu
+      mkdir -p reports/deps
+      apk add --no-cache python3 >/dev/null
+
+      trivy --version
+      trivy image --download-db-only
+
+      scan_status=0
+      scan_dep() {
+        svc="$1"
+        repo="$2"
+        digest="$3"
+        ref="docker.io/${repo}@${digest}"
+        echo "===== Scanning runtime dependency ${svc}: ${ref} (linux/amd64) ====="
+        printf '{"repository":"%s","digest":"%s","platform":"linux/amd64"}\n' "$repo" "$digest" > "reports/deps/${svc}-identity.json"
+        trivy image --platform linux/amd64 --skip-db-update \
+          --scanners vuln --list-all-pkgs --exit-code 0 \
+          --format json --output "reports/deps/${svc}-vulnerabilities.json" "$ref" || scan_status=$?
+        trivy image --platform linux/amd64 --skip-db-update \
+          --scanners secret --exit-code 0 \
+          --format json --output "reports/deps/${svc}-secrets.json" "$ref" || scan_status=$?
+        trivy image --platform linux/amd64 --skip-db-update \
+          --format cyclonedx --output "reports/deps/${svc}-sbom.cdx.json" "$ref" || scan_status=$?
+      }
+
+      scan_dep mysql "$MYSQL_DEP_REPO" "$MYSQL_DEP_DIGEST"
+      scan_dep redis "$REDIS_DEP_REPO" "$REDIS_DEP_DIGEST"
+
+      python3 - "$scan_status" "$TRIVY_CACHE_DIR/db/metadata.json" <<'PY'
+      import json, re, subprocess, sys
+      from pathlib import Path
+      scan_rc = int(sys.argv[1])
+      meta_path = Path(sys.argv[2])
+      ver_out = subprocess.check_output(["trivy", "--version"], text=True)
+      m = re.search(r"Version:\s*([0-9]+\.[0-9]+\.[0-9]+)", ver_out)
+      trivy_ver = m.group(1) if m else "unknown"
+      db_meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.is_file() else {}
+      out = {
+          "trivy_version": trivy_ver,
+          "db_version": db_meta.get("Version"),
+          "db_updated_at": db_meta.get("UpdatedAt"),
+          "db_next_update": db_meta.get("NextUpdate"),
+          "scanner_exit_code": scan_rc,
+      }
+      Path("reports/deps/scanner-metadata.json").write_text(json.dumps(out, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+      PY
+
+      python3 scripts/ci/evaluate-runtime-deps.py \
+        --deps-dir reports/deps \
+        --output reports/deps/policy-decision.json
+
+  artifacts:
+    when: always
+    paths:
+      - reports/deps/
+    expire_in: 30 days
+
+testing-connectivity:
+  stage: runtime-test
+
+  image: node:24-bookworm-slim
+
+  tags:
+    - devops-runner-01
+
+  inherit:
+    default: false
+
+  environment:
+    name: testing
+    deployment_tier: testing
+    action: verify
+
+  resource_group: testing-runtime
+
+  variables:
+    GIT_STRATEGY: none
+
+  rules:
+    - if: '$CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      needs:
+        - job: build-backend
+          artifacts: false
+        - job: build-frontend
+          artifacts: false
+        - job: integration-backend
+          artifacts: false
+        - job: sonar-backend
+          artifacts: false
+        - job: sonar-frontend
+          artifacts: false
+        - job: sca-backend
+          artifacts: false
+        - job: sca-frontend
+          artifacts: false
+        - job: secret-detection
+          artifacts: false
+        - job: package-backend
+          artifacts: true
+        - job: package-frontend
+          artifacts: true
+        - job: scan-image-backend
+          artifacts: false
+        - job: scan-image-frontend
+          artifacts: false
+        - job: scan-runtime-dependencies
+          artifacts: false
+    - if: '$CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_BRANCH == "feature/container-image-security"'
+      needs:
+        - job: build-backend
+          artifacts: false
+        - job: build-frontend
+          artifacts: false
+        - job: integration-backend
+          artifacts: false
+        - job: sca-backend
+          artifacts: false
+        - job: sca-frontend
+          artifacts: false
+        - job: secret-detection
+          artifacts: false
+        - job: package-backend
+          artifacts: true
+        - job: package-frontend
+          artifacts: true
+        - job: scan-image-backend
+          artifacts: false
+        - job: scan-image-frontend
+          artifacts: false
+        - job: scan-runtime-dependencies
+          artifacts: false
+
+  before_script:
+    - test -s "$TESTING_SSH_PRIVATE_KEY"
+    - test -s "$TESTING_SSH_KNOWN_HOSTS"
+    - test "$TESTING_HOST" = "10.8.158.62"
+    - test "$TESTING_USER" = "deployer"
+    - chmod 600 "$TESTING_SSH_PRIVATE_KEY"
+    - |
+      if ! command -v ssh >/dev/null; then
+        apt-get update
+        apt-get install -y --no-install-recommends openssh-client
+      fi
+
+  script:
+    - |
+      set -eu
+      export LC_ALL=C
+
+      ssh_test() {
+        timeout "${SSH_TEST_TIMEOUT:-15s}" ssh -F /dev/null \
+          -i "$TESTING_SSH_PRIVATE_KEY" \
+          -o IdentitiesOnly=yes \
+          -o IdentityAgent=none \
+          -o BatchMode=yes \
+          -o ConnectTimeout=10 \
+          -o StrictHostKeyChecking=yes \
+          -o HostKeyAlgorithms=ssh-ed25519 \
+          -o GlobalKnownHostsFile=/dev/null \
+          -o UserKnownHostsFile="$TESTING_SSH_KNOWN_HOSTS" \
+          "$@"
+      }
+
+      TARGET="$TESTING_USER@$TESTING_HOST"
+
+      # Test 1: Authorized operation
+      output=$(ssh_test -T "$TARGET" health-check)
+      printf '%s\n' "$output"
+
+      printf '%s\n' "$output" | grep -Fxq \
+        "Testing deployment channel: OK"
+      printf '%s\n' "$output" | grep -Fxq \
+        "User: deployer"
+      printf '%s\n' "$output" | grep -Fxq \
+        "UID: 1001"
+
+      echo "PASS: Authorized health-check"
+
+      # Helper for unauthorized command tests
+      expect_denied() {
+        label="$1"
+        shift
+        rc=0
+
+        output=$(ssh_test "$@" </dev/null 2>&1) || rc=$?
+
+        if [ "$rc" -eq 1 ] &&
+           printf '%s\n' "$output" | grep -Fq \
+             "ERROR: Unauthorized deployment command"; then
+          echo "PASS: $label rejected"
+        else
+          echo "FAIL: $label (exit=$rc)"
+          exit 1
+        fi
+      }
+
+      # Tests 2-7: Unauthorized commands
+      expect_denied "Identity command" \
+        -T "$TARGET" whoami
+
+      expect_denied "Directory listing" \
+        -T "$TARGET" "ls -la"
+
+      expect_denied "Shell execution" \
+        -T "$TARGET" bash
+
+      expect_denied "Sudo execution" \
+        -T "$TARGET" "sudo -n id"
+
+      expect_denied "Docker execution" \
+        -T "$TARGET" "docker ps"
+
+      expect_denied "Command chaining" \
+        -T "$TARGET" "health-check; id"
+
+      # Test 8: Shell without a command
+      expect_denied "Shell session" \
+        -T "$TARGET"
+
+      # Test 9: PTY allocation
+      rc=0
+      output=$(ssh_test -tt "$TARGET" health-check \
+        </dev/null 2>&1) || rc=$?
+
+      if { [ "$rc" -eq 0 ] || [ "$rc" -eq 255 ]; } &&
+         printf '%s\n' "$output" | grep -Fq \
+           "PTY allocation request failed"; then
+        echo "PASS: PTY allocation rejected"
+      else
+        echo "FAIL: PTY restriction (exit=$rc)"
+        exit 1
+      fi
+
+      # Test 10: Direct TCP forwarding
+      rc=0
+      output=$(ssh_test -W 127.0.0.1:22 "$TARGET" \
+        </dev/null 2>&1) || rc=$?
+
+      if [ "$rc" -eq 255 ] &&
+         printf '%s\n' "$output" | grep -Fq \
+           "administratively prohibited"; then
+        echo "PASS: Direct TCP forwarding rejected"
+      else
+        echo "FAIL: TCP forwarding (exit=$rc)"
+        exit 1
+      fi
+
+      # Test 11: Remote port forwarding
+      rc=0
+      output=$(ssh_test -N -T \
+        -o ExitOnForwardFailure=yes \
+        -R 127.0.0.1:0:127.0.0.1:22 \
+        "$TARGET" </dev/null 2>&1) || rc=$?
+
+      if [ "$rc" -eq 255 ] &&
+         printf '%s\n' "$output" | grep -Fq \
+           "remote port forwarding failed"; then
+        echo "PASS: Remote forwarding rejected"
+      else
+        echo "FAIL: Remote forwarding (exit=$rc)"
+        exit 1
+      fi
+
+      # Test 12: SFTP protocol rejection
+      tmpdir=$(mktemp -d)
+      rc=0
+
+      # Send a valid SFTP version 3 initialization packet.
+      printf '\000\000\000\005\001\000\000\000\003' |
+        ssh_test -vv -T -s "$TARGET" sftp \
+          >"$tmpdir/stdout" \
+          2>"$tmpdir/stderr" || rc=$?
+
+      if [ "$rc" -eq 1 ] &&
+         grep -Fq 'Authenticated to ' "$tmpdir/stderr" &&
+         grep -Fq 'subsystem request accepted' "$tmpdir/stderr" &&
+         grep -Fq 'Exit status 1' "$tmpdir/stderr" &&
+         [ ! -s "$tmpdir/stdout" ]; then
+        echo "PASS: SFTP protocol rejected"
+      else
+        echo "FAIL: SFTP subsystem (exit=$rc)"
+        tail -n 30 "$tmpdir/stderr"
+        rm -rf "$tmpdir"
+        exit 1
+      fi
+
+      rm -rf "$tmpdir"
+
+      echo "SUMMARY: 12/12 SSH security tests passed"
+
+      # OCI artifact transfer
+
+      test -s images/backend.oci.tar
+      test -s images/frontend.oci.tar
+
+      upload_oci() {
+        file="$1"
+        filename=$(basename "$file")
+
+        size=$(wc -c < "$file" | tr -d '[:space:]')
+        hash=$(sha256sum "$file" | cut -d' ' -f1)
+
+        echo "Uploading: $filename"
+        echo "Pipeline: $CI_PIPELINE_ID"
+        echo "Size: $size bytes"
+        echo "SHA256: $hash"
+
+        start=$(date +%s)
+
+        output=$(SSH_TEST_TIMEOUT=200s ssh_test -T "$TARGET" \
+          "upload-artifact $CI_PIPELINE_ID $filename $size $hash" \
+          < "$file")
+
+        printf '%s\n' "$output"
+
+        printf '%s\n' "$output" | grep -Fxq \
+          "UPLOAD OK: $CI_PIPELINE_ID.$filename"
+
+        printf '%s\n' "$output" | grep -Fxq \
+          "Bytes: $size"
+
+        printf '%s\n' "$output" | grep -Fxq \
+          "SHA256: $hash"
+
+        end=$(date +%s)
+
+        echo "Transfer duration: $((end - start)) seconds"
+        echo "PASS: $filename transferred"
+      }
+
+      upload_oci images/backend.oci.tar
+      upload_oci images/frontend.oci.tar
+
+      echo "SUMMARY: Both OCI images transferred successfully"
+
+      # Append to the EXISTING testing-connectivity script, AFTER both OCI uploads.
+      # Do not execute as a separate CI job; retain all existing SSH security tests.
+      set +x
+      set -o pipefail
+      if [ "${CI_DEBUG_TRACE:-false}" = true ]; then
+          echo 'Refusing to transmit a job token under CI debug tracing' >&2
+          exit 1
+      fi
+      : "${CI_JOB_TOKEN:?Missing GitLab job token}"
+      mkdir -p runtime-results
+      printf '%s\n' "$CI_JOB_TOKEN" | ssh \
+          -F /dev/null -T \
+          -i "$TESTING_SSH_PRIVATE_KEY" \
+          -o IdentitiesOnly=yes -o IdentityAgent=none -o BatchMode=yes \
+          -o ConnectTimeout=10 -o StrictHostKeyChecking=yes \
+          -o HostKeyAlgorithms=ssh-ed25519 -o GlobalKnownHostsFile=/dev/null \
+          -o UserKnownHostsFile="$TESTING_SSH_KNOWN_HOSTS" \
+          -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
+          "$TESTING_USER@$TESTING_HOST" runtime-test-live \
+          | tee runtime-results/remote.log || exit 1
+      # Do not accept a successful SSH exit without the matching completion record.
+      grep -Fx "SUMMARY: LIVE RUNTIME PASSED pipeline=$CI_PIPELINE_ID job=$CI_JOB_ID commit=$CI_COMMIT_SHA" \
+          runtime-results/remote.log || exit 1
+
+  artifacts:
+    when: always
+    paths:
+      - runtime-results/remote.log
+    expire_in: 30 days
+
+  timeout: 50m
+  retry: 0
+  allow_failure: false
+
+# Release verification: proves that the exact OCI archives packaged by package-* are the
+# ones that were scanned by scan-image-*. It never rebuilds, retags or publishes anything.
+# Sonar jobs only exist on the default branch (so branch analyses cannot overwrite main's),
+# hence the per-ref `needs`: the default branch requires the full set, other protected refs
+# (experimental branches) require everything except SonarQube.
+verify-release:
+  stage: release
+
+  image:
+    name: aquasec/trivy:0.77.0
+    entrypoint: [""]
+
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      needs:
+        - job: build-backend
+          artifacts: false
+        - job: build-frontend
+          artifacts: false
+        - job: integration-backend
+          artifacts: false
+        - job: sonar-backend
+          artifacts: false
+        - job: sonar-frontend
+          artifacts: false
+        - job: sca-backend
+          artifacts: false
+        - job: sca-frontend
+          artifacts: false
+        - job: secret-detection
+          artifacts: false
+        - job: package-backend
+          artifacts: true
+        - job: package-frontend
+          artifacts: true
+        - job: scan-image-backend
+          artifacts: true
+        - job: scan-image-frontend
+          artifacts: true
+        - job: scan-runtime-dependencies
+          artifacts: true
+        - job: testing-connectivity
+          artifacts: false
+    - if: '$CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_BRANCH == "feature/container-image-security"'
+      needs:
+        - job: build-backend
+          artifacts: false
+        - job: build-frontend
+          artifacts: false
+        - job: integration-backend
+          artifacts: false
+        - job: sca-backend
+          artifacts: false
+        - job: sca-frontend
+          artifacts: false
+        - job: secret-detection
+          artifacts: false
+        - job: package-backend
+          artifacts: true
+        - job: package-frontend
+          artifacts: true
+        - job: scan-image-backend
+          artifacts: true
+        - job: scan-image-frontend
+          artifacts: true
+        - job: scan-runtime-dependencies
+          artifacts: true
+        - job: testing-connectivity
+          artifacts: false
+    - if: '$CI_COMMIT_REF_PROTECTED == "true"'
+      needs:
+        - job: build-backend
+          artifacts: false
+        - job: build-frontend
+          artifacts: false
+        - job: integration-backend
+          artifacts: false
+        - job: sca-backend
+          artifacts: false
+        - job: sca-frontend
+          artifacts: false
+        - job: secret-detection
+          artifacts: false
+        - job: package-backend
+          artifacts: true
+        - job: package-frontend
+          artifacts: true
+        - job: scan-image-backend
+          artifacts: true
+        - job: scan-image-frontend
+          artifacts: true
+        - job: scan-runtime-dependencies
+          artifacts: true
+
+  allow_failure: false
+
+  script:
+    - |
+      set -eu
+      mkdir -p release
+      MANIFEST=release/RELEASE-MANIFEST.txt
+      {
+        echo "commit=$CI_COMMIT_SHA"
+        echo "pipeline=$CI_PIPELINE_ID"
+        echo "ref=$CI_COMMIT_REF_NAME"
+        echo "mode=verification-only (no rebuild, no publish)"
+      } > "$MANIFEST"
+
+      for IMAGE in backend frontend; do
+        echo "===== Verifying $IMAGE release artifacts"
+        archive="images/$IMAGE.oci.tar"
+        ident="reports/$IMAGE-image-identity.txt"
+        vj="reports/$IMAGE-image-vulnerabilities.json"
+        field() { grep "^$1=" "$ident" | cut -d= -f2-; }
+
+        for f in "$archive" "$archive.sha256" "$ident" "$vj"                  "reports/$IMAGE-image-sbom.cdx.json" "reports/$IMAGE-image-secrets.json"                  "images/$IMAGE-index.json" "images/$IMAGE-manifest.json" "images/$IMAGE-config.json"; do
+          test -s "$f" || { echo "MISSING release input: $f"; exit 1; }
+        done
+
+        echo "-- archive checksum"
+        sha256sum -c "$archive.sha256"
+        actual=$(sha256sum "$archive" | cut -d' ' -f1)
+        test "$(field archive_sha256)" = "$actual"
+
+        echo "-- identity report matches this pipeline"
+        test "$(field image)" = "$IMAGE"
+        test "$(field commit)" = "$CI_COMMIT_SHA"
+        test "$(field pipeline)" = "$CI_PIPELINE_ID"
+
+        echo "-- manifest and config digests from the archive itself"
+        dir="release-verify/$IMAGE"
+        rm -rf "$dir"; mkdir -p "$dir"
+        tar -xf "$archive" -C "$dir"
+        cmp "$dir/index.json" "images/$IMAGE-index.json"
+        manifest_hash=$(grep -o 'sha256:[0-9a-f]\{64\}' "$dir/index.json" | sed -n '1p' | cut -d: -f2)
+        test -n "$manifest_hash"
+        test "$(sha256sum "$dir/blobs/sha256/$manifest_hash" | cut -d' ' -f1)" = "$manifest_hash"
+        test "sha256:$manifest_hash" = "$(field manifest_digest)"
+        config_hash=$(grep -o 'sha256:[0-9a-f]\{64\}' "$dir/blobs/sha256/$manifest_hash" | sed -n '1p' | cut -d: -f2)
+        test -n "$config_hash"
+        test "$(sha256sum "$dir/blobs/sha256/$config_hash" | cut -d' ' -f1)" = "$config_hash"
+        test "sha256:$config_hash" = "$(field config_digest)"
+        grep -Eq "\"User\":[[:space:]]*\"$(field user)\"" "$dir/blobs/sha256/$config_hash"
+
+        echo "-- scan report is bound to exactly this image"
+        grep -Eq "\"ImageID\":[[:space:]]*\"sha256:$config_hash\"" "$vj"
+
+        echo "-- independent re-check of scan results"
+        blocking=$(grep -Ec '"Severity":[[:space:]]*"(HIGH|CRITICAL)"' "$vj" || true)
+        echo "HIGH/CRITICAL findings in scan report: $blocking"
+        test "$blocking" -eq 0
+        secrets=$(grep -c '"Secrets"' "reports/$IMAGE-image-secrets.json" || true)
+        echo "Secret findings in scan report: $secrets"
+        test "$secrets" -eq 0
+        grep -Eq '"bomFormat":[[:space:]]*"CycloneDX"' "reports/$IMAGE-image-sbom.cdx.json"
+
+        {
+          echo "[$IMAGE]"
+          echo "archive_sha256=$actual"
+          echo "manifest_digest=sha256:$manifest_hash"
+          echo "config_digest=sha256:$config_hash"
+          echo "user=$(field user)"
+        } >> "$MANIFEST"
+        rm -rf "$dir"
+      done
+
+      cat "$MANIFEST"
+      test -s reports/deps/policy-decision.json
+      grep -Fq '"decision": "PASS"' reports/deps/policy-decision.json
+      echo "Release verification passed (application images + runtime dependency policy verified). Nothing was rebuilt or published."
 
   artifacts:
     paths:
-      - release/SHA256SUMS
-    expire_in: 7 days
+      - release/RELEASE-MANIFEST.txt
+    expire_in: 30 days
