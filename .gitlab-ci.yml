@@ -89,7 +89,7 @@ integration-backend:
     - build-backend
 
   services:
-    - name: mysql:8.4
+    - name: percona/percona-server@sha256:b07e51c6f1875e52db619aca6cf2da877cadbc22185186396085ef51b3c657df
       alias: mysql
 
   variables:
@@ -870,30 +870,6 @@ testing-connectivity:
   inherit:
     default: false
 
-  needs:
-    - job: build-backend
-      artifacts: false
-    - job: build-frontend
-      artifacts: false
-    - job: integration-backend
-      artifacts: false
-    - job: sca-backend
-      artifacts: false
-    - job: sca-frontend
-      artifacts: false
-    - job: secret-detection
-      artifacts: false
-    - job: package-backend
-      artifacts: true
-    - job: package-frontend
-      artifacts: true
-    - job: scan-image-backend
-      artifacts: false
-    - job: scan-image-frontend
-      artifacts: false
-    - job: scan-runtime-dependencies
-      artifacts: false
-
   environment:
     name: testing
     deployment_tier: testing
@@ -905,7 +881,58 @@ testing-connectivity:
     GIT_STRATEGY: none
 
   rules:
+    - if: '$CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      needs:
+        - job: build-backend
+          artifacts: false
+        - job: build-frontend
+          artifacts: false
+        - job: integration-backend
+          artifacts: false
+        - job: sonar-backend
+          artifacts: false
+        - job: sonar-frontend
+          artifacts: false
+        - job: sca-backend
+          artifacts: false
+        - job: sca-frontend
+          artifacts: false
+        - job: secret-detection
+          artifacts: false
+        - job: package-backend
+          artifacts: true
+        - job: package-frontend
+          artifacts: true
+        - job: scan-image-backend
+          artifacts: false
+        - job: scan-image-frontend
+          artifacts: false
+        - job: scan-runtime-dependencies
+          artifacts: false
     - if: '$CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_BRANCH == "feature/container-image-security"'
+      needs:
+        - job: build-backend
+          artifacts: false
+        - job: build-frontend
+          artifacts: false
+        - job: integration-backend
+          artifacts: false
+        - job: sca-backend
+          artifacts: false
+        - job: sca-frontend
+          artifacts: false
+        - job: secret-detection
+          artifacts: false
+        - job: package-backend
+          artifacts: true
+        - job: package-frontend
+          artifacts: true
+        - job: scan-image-backend
+          artifacts: false
+        - job: scan-image-frontend
+          artifacts: false
+        - job: scan-runtime-dependencies
+          artifacts: false
 
   before_script:
     - test -s "$TESTING_SSH_PRIVATE_KEY"
@@ -1185,6 +1212,8 @@ verify-release:
           artifacts: true
         - job: scan-runtime-dependencies
           artifacts: true
+        - job: testing-connectivity
+          artifacts: false
     - if: '$CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_BRANCH == "feature/container-image-security"'
       needs:
         - job: build-backend
