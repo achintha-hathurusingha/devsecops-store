@@ -44,7 +44,7 @@ RISK_ACCEPTANCE = {
     "scope": "vm209-isolated-testing-only",
     "production_approved": False,
     "approved_at": "2026-12-14T00:00:00Z",
-    "expires_at": "2027-01-13T00:00:00Z",
+    "expires_at": "2026-12-01T00:00:00Z",
     "entries": {
         "sha256:b07e51c6f1875e52db619aca6cf2da877cadbc22185186396085ef51b3c657df": [
             {"cve": "CVE-2026-143951", "pkg": "dbus", "severity": "HIGH", "reason": "Unfixed upstream RHEL/UBI 9; no D-Bus daemon runs in isolated container"},
