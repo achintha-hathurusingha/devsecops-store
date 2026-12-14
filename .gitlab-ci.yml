@@ -769,6 +769,96 @@ scan-image-frontend:
     EXPECT_RUNTIME_PURL: ""
     EXPECT_RUNTIME_MIN: "0"
 
+# Phase 9C: Mandatory runtime dependency image vulnerability gate (Percona 8.4 + Valkey 8 Alpine).
+# Scans exact pinned linux/amd64 digests, retains unmodified Trivy reports + CycloneDX SBOMs,
+# and enforces zero CRITICAL, zero fixable HIGH, zero unapproved HIGH, and 30-day expiring
+# testing-only risk acceptance via scripts/ci/evaluate-runtime-deps.py.
+scan-runtime-dependencies:
+  stage: image-security
+
+  image:
+    name: aquasec/trivy:0.77.0
+    entrypoint: [""]
+
+  variables:
+    TRIVY_CACHE_DIR: "$CI_PROJECT_DIR/.trivycache"
+    MYSQL_DEP_REPO: "percona/percona-server"
+    MYSQL_DEP_DIGEST: "sha256:b07e51c6f1875e52db619aca6cf2da877cadbc22185186396085ef51b3c657df"
+    REDIS_DEP_REPO: "valkey/valkey"
+    REDIS_DEP_DIGEST: "sha256:bed06242130285d540e3ab29a3a4128b72a05aeef0753d89320d5c1bd9a3998f"
+
+  cache:
+    key: "trivy-scan-runtime-dependencies"
+    paths:
+      - .trivycache/
+    policy: pull-push
+
+  needs: []
+
+  rules:
+    - if: '$CI_COMMIT_REF_PROTECTED == "true"'
+
+  allow_failure: false
+
+  script:
+    - |
+      set -eu
+      mkdir -p reports/deps
+      apk add --no-cache python3 >/dev/null
+
+      trivy --version
+      trivy image --download-db-only
+
+      scan_status=0
+      scan_dep() {
+        svc="$1"
+        repo="$2"
+        digest="$3"
+        ref="docker.io/${repo}@${digest}"
+        echo "===== Scanning runtime dependency ${svc}: ${ref} (linux/amd64) ====="
+        printf '{"repository":"%s","digest":"%s","platform":"linux/amd64"}\n' "$repo" "$digest" > "reports/deps/${svc}-identity.json"
+        trivy image --platform linux/amd64 --skip-db-update \
+          --scanners vuln --list-all-pkgs --exit-code 0 \
+          --format json --output "reports/deps/${svc}-vulnerabilities.json" "$ref" || scan_status=$?
+        trivy image --platform linux/amd64 --skip-db-update \
+          --scanners secret --exit-code 0 \
+          --format json --output "reports/deps/${svc}-secrets.json" "$ref" || scan_status=$?
+        trivy image --platform linux/amd64 --skip-db-update \
+          --format cyclonedx --output "reports/deps/${svc}-sbom.cdx.json" "$ref" || scan_status=$?
+      }
+
+      scan_dep mysql "$MYSQL_DEP_REPO" "$MYSQL_DEP_DIGEST"
+      scan_dep redis "$REDIS_DEP_REPO" "$REDIS_DEP_DIGEST"
+
+      python3 - "$scan_status" "$TRIVY_CACHE_DIR/db/metadata.json" <<'PY'
+      import json, re, subprocess, sys
+      from pathlib import Path
+      scan_rc = int(sys.argv[1])
+      meta_path = Path(sys.argv[2])
+      ver_out = subprocess.check_output(["trivy", "--version"], text=True)
+      m = re.search(r"Version:\s*([0-9]+\.[0-9]+\.[0-9]+)", ver_out)
+      trivy_ver = m.group(1) if m else "unknown"
+      db_meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.is_file() else {}
+      out = {
+          "trivy_version": trivy_ver,
+          "db_version": db_meta.get("Version"),
+          "db_updated_at": db_meta.get("UpdatedAt"),
+          "db_next_update": db_meta.get("NextUpdate"),
+          "scanner_exit_code": scan_rc,
+      }
+      Path("reports/deps/scanner-metadata.json").write_text(json.dumps(out, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+      PY
+
+      python3 scripts/ci/evaluate-runtime-deps.py \
+        --deps-dir reports/deps \
+        --output reports/deps/policy-decision.json
+
+  artifacts:
+    when: always
+    paths:
+      - reports/deps/
+    expire_in: 30 days
+
 testing-connectivity:
   stage: runtime-test
 
@@ -800,6 +890,8 @@ testing-connectivity:
     - job: scan-image-backend
       artifacts: false
     - job: scan-image-frontend
+      artifacts: false
+    - job: scan-runtime-dependencies
       artifacts: false
 
   environment:
@@ -1091,6 +1183,8 @@ verify-release:
           artifacts: true
         - job: scan-image-frontend
           artifacts: true
+        - job: scan-runtime-dependencies
+          artifacts: true
     - if: '$CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_BRANCH == "feature/container-image-security"'
       needs:
         - job: build-backend
@@ -1112,6 +1206,8 @@ verify-release:
         - job: scan-image-backend
           artifacts: true
         - job: scan-image-frontend
+          artifacts: true
+        - job: scan-runtime-dependencies
           artifacts: true
         - job: testing-connectivity
           artifacts: false
@@ -1136,6 +1232,8 @@ verify-release:
         - job: scan-image-backend
           artifacts: true
         - job: scan-image-frontend
+          artifacts: true
+        - job: scan-runtime-dependencies
           artifacts: true
 
   allow_failure: false
@@ -1211,7 +1309,9 @@ verify-release:
       done
 
       cat "$MANIFEST"
-      echo "Release verification passed. Nothing was rebuilt or published."
+      test -s reports/deps/policy-decision.json
+      grep -Fq '"decision": "PASS"' reports/deps/policy-decision.json
+      echo "Release verification passed (application images + runtime dependency policy verified). Nothing was rebuilt or published."
 
   artifacts:
     paths:

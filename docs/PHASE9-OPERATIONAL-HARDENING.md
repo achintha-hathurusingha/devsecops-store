@@ -52,6 +52,7 @@ sudo /usr/bin/python3 -I /usr/local/sbin/gitlab-testing-ops.py recover
 - **Ambiguity rejection:** Refuses automatically if (a) more than one interrupted transaction exists, (b) Docker resources exist for any foreign `gitlab-testing-<other>` project, or (c) `/opt/gitlab-testing-runtime/config/secrets` exists while the interrupted transaction is in a pre-`TESTING` state.
 - Removes **only** `<pid>`-scoped Docker containers/networks/volumes (`label=com.docker.compose.project=gitlab-testing-<pid>`), verified-ownership secrets, `quarantine/<pid>`, and exact `<pid>` incoming files.
 - **Verify-before-transition:** Marks the transaction `FAILED` in SQLite only after confirming zero residual resources remain; never auto-resumes.
+- **Validation scope note:** Interrupted-transaction recovery (`recover`), cleanup-failure handling, and all three ambiguity rejections have been validated in isolated synthetic fixtures (temporary directories, SQLite test databases, and mocked Docker resources), **not** through an actual abrupt kill/power-loss termination of the live runtime stack.
 
 ### 3.3 Retention & Pinning Policy
 - **Policy:** Retains the latest **3 `PASSED`** and latest **2 `FAILED`** unpinned pipeline artifact sets (`verified/<pid>` + `staging/devops-store-{backend,frontend}:p<pid>` Docker tags) **in addition to** built-in protected baselines (`3192346045`, `3193358662`) and any explicitly pinned pipelines in `/var/lib/gitlab-testing/transactions/pinned.json`.
@@ -69,7 +70,7 @@ sudo /usr/bin/python3 -I /usr/local/sbin/gitlab-testing-ops.py recover
 
 ### 3.4 Rejected-Retry & Orphan Incoming Cleanup
 - `gitlab-testing-receive.py` checks `/var/lib/gitlab-testing/state/claimed-pipelines.txt` under the `incoming` lock and fails closed if the ledger is missing, symlinked, group/world-writable, non-root-owned, or malformed.
-- `gitlab-testing-live-run.py` reconciles `claimed-pipelines.txt` from SQLite at startup under `live.lock` and atomically publishes it immediately after `tx['claim']()` to remain crash-consistent.
+- `gitlab-testing-live-run.py` reconciles `claimed-pipelines.txt` from SQLite at startup under `live.lock` and performs a **pre-claim ledger reservation** (`sync_ledger(extra_pids=(pid,))` atomically `fsync`'d **before** `tx['claim']()` commits) so no crash window exists where SQLite has claimed a pipeline without the ledger blocking re-uploads.
 - To clean leftover incoming files for a **terminal** (`PASSED`/`FAILED`) transaction:
   ```bash
   sudo /usr/bin/python3 -I /usr/local/sbin/gitlab-testing-ops.py clear-rejected <pipeline_id>
@@ -83,11 +84,12 @@ sudo /usr/bin/python3 -I /usr/local/sbin/gitlab-testing-ops.py recover
 
 ## 4. Rollback Procedure
 
-Reviewed installation sources and SHA-256-verified backups are staged under root-owned `/root/phase9b-hardening/` (`0700 root:root`). To roll back (while no CI job is active):
+Reviewed installation sources, the installer itself, and SHA-256-verified backups are staged under root-owned `/root/phase9b-hardening/` (`0700 root:root`). To roll back (while no CI job is active), execute **exclusively** from the verified root-owned staging path:
 
 ```bash
-sudo /usr/bin/python3 -I /home/rocky/phase9b-hardening-package/install.py rollback
+sudo /usr/bin/python3 -I /root/phase9b-hardening/install.py rollback
 ```
+- Refuses execution if invoked from any non-root or non-staging path (e.g., `/home/rocky/`).
 - Acquires all 3 locks, verifies backup SHA-256 hashes against `manifest.json`, atomically restores `/usr/local/sbin/gitlab-testing-live-run.py`, `/usr/local/sbin/gitlab-testing-receive.py`, and `/opt/gitlab-testing-runtime/scripts/smoke-test.py`, removes `/usr/local/sbin/gitlab-testing-ops.py` and `/var/lib/gitlab-testing/state/claimed-pipelines.txt`, and restores SELinux contexts (`restorecon -RF`).
 - Preserves SQLite `transactions`/`events`, `evidence/`, `verified/`, and Docker images.
 
