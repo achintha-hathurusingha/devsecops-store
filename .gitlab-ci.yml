@@ -780,9 +780,27 @@ testing-connectivity:
   inherit:
     default: false
 
-  dependencies:
-    - package-backend
-    - package-frontend
+  needs:
+    - job: build-backend
+      artifacts: false
+    - job: build-frontend
+      artifacts: false
+    - job: integration-backend
+      artifacts: false
+    - job: sca-backend
+      artifacts: false
+    - job: sca-frontend
+      artifacts: false
+    - job: secret-detection
+      artifacts: false
+    - job: package-backend
+      artifacts: true
+    - job: package-frontend
+      artifacts: true
+    - job: scan-image-backend
+      artifacts: false
+    - job: scan-image-frontend
+      artifacts: false
 
   environment:
     name: testing
@@ -1000,7 +1018,38 @@ testing-connectivity:
 
       echo "SUMMARY: Both OCI images transferred successfully"
 
-  timeout: 15m
+      # Append to the EXISTING testing-connectivity script, AFTER both OCI uploads.
+      # Do not execute as a separate CI job; retain all existing SSH security tests.
+      set +x
+      set -o pipefail
+      if [ "${CI_DEBUG_TRACE:-false}" = true ]; then
+          echo 'Refusing to transmit a job token under CI debug tracing' >&2
+          exit 1
+      fi
+      : "${CI_JOB_TOKEN:?Missing GitLab job token}"
+      mkdir -p runtime-results
+      printf '%s\n' "$CI_JOB_TOKEN" | ssh \
+          -F /dev/null -T \
+          -i "$TESTING_SSH_PRIVATE_KEY" \
+          -o IdentitiesOnly=yes -o IdentityAgent=none -o BatchMode=yes \
+          -o ConnectTimeout=10 -o StrictHostKeyChecking=yes \
+          -o HostKeyAlgorithms=ssh-ed25519 -o GlobalKnownHostsFile=/dev/null \
+          -o UserKnownHostsFile="$TESTING_SSH_KNOWN_HOSTS" \
+          -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
+          "$TESTING_USER@$TESTING_HOST" runtime-test-live \
+          | tee runtime-results/remote.log || exit 1
+      # Do not accept a successful SSH exit without the matching completion record.
+      grep -Fx "SUMMARY: LIVE RUNTIME PASSED pipeline=$CI_PIPELINE_ID job=$CI_JOB_ID commit=$CI_COMMIT_SHA" \
+          runtime-results/remote.log || exit 1
+
+  artifacts:
+    when: always
+    paths:
+      - runtime-results/remote.log
+    expire_in: 30 days
+
+  timeout: 50m
+  retry: 0
   allow_failure: false
 
 # Release verification: proves that the exact OCI archives packaged by package-* are the
@@ -1042,6 +1091,30 @@ verify-release:
           artifacts: true
         - job: scan-image-frontend
           artifacts: true
+    - if: '$CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_BRANCH == "feature/container-image-security"'
+      needs:
+        - job: build-backend
+          artifacts: false
+        - job: build-frontend
+          artifacts: false
+        - job: integration-backend
+          artifacts: false
+        - job: sca-backend
+          artifacts: false
+        - job: sca-frontend
+          artifacts: false
+        - job: secret-detection
+          artifacts: false
+        - job: package-backend
+          artifacts: true
+        - job: package-frontend
+          artifacts: true
+        - job: scan-image-backend
+          artifacts: true
+        - job: scan-image-frontend
+          artifacts: true
+        - job: testing-connectivity
+          artifacts: false
     - if: '$CI_COMMIT_REF_PROTECTED == "true"'
       needs:
         - job: build-backend
