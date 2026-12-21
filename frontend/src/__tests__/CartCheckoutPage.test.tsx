@@ -54,11 +54,13 @@ describe('CartCheckoutPage', () => {
       ],
       totalItems: 2,
       subtotal: 110,
+      cartSignature: 'sig-1',
     };
     const updatedCart = {
       items: [{ ...initialCart.items[0], quantity: 3, lineTotal: 165 }],
       totalItems: 3,
       subtotal: 165,
+      cartSignature: 'sig-2',
     };
 
     const getCartSpy = vi
@@ -94,8 +96,9 @@ describe('CartCheckoutPage', () => {
       expect(screen.getByText('$165.00', { selector: 'div.text-base span:last-child' })).toBeInTheDocument();
     });
 
-    // Checkout failure then success
-    vi.spyOn(api, 'checkout')
+    // Checkout failure then retry reuses the same Idempotency-Key & cartSignature
+    const checkoutSpy = vi
+      .spyOn(api, 'checkout')
       .mockRejectedValueOnce(new Error('Insufficient stock'))
       .mockResolvedValueOnce({
         id: 1,
@@ -118,6 +121,11 @@ describe('CartCheckoutPage', () => {
     await waitFor(() => {
       expect(screen.getByText('Orders Confirmed Page')).toBeInTheDocument();
     });
+    const firstOpts = checkoutSpy.mock.calls[0][2];
+    const secondOpts = checkoutSpy.mock.calls[1][2];
+    expect(firstOpts?.idempotencyKey).toBeTruthy();
+    expect(secondOpts?.idempotencyKey).toBe(firstOpts?.idempotencyKey);
+    expect(firstOpts?.cartSignature).toBe('sig-2');
     expect(getCartSpy).toHaveBeenCalledTimes(2);
 
     // Verify empty cart and remove item separately

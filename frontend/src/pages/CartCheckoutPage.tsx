@@ -1,9 +1,16 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { CheckCircle2, Minus, Plus, ShoppingCart, Trash2 } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
+
+function generateIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `chk-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
 
 export function CartCheckoutPage() {
   const { user, token } = useAuth();
@@ -13,6 +20,7 @@ export function CartCheckoutPage() {
   const [shippingAddress, setShippingAddress] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const idempotencyRef = useRef<{ fingerprint: string; key: string } | null>(null);
 
   if (!user || !token) {
     return (
@@ -36,8 +44,17 @@ export function CartCheckoutPage() {
     e.preventDefault();
     setError(null);
     setSubmitting(true);
+    const trimmedAddress = shippingAddress.trim();
+    const fingerprint = `${trimmedAddress}|${cart.cartSignature ?? ''}`;
+    if (!idempotencyRef.current || idempotencyRef.current.fingerprint !== fingerprint) {
+      idempotencyRef.current = { fingerprint, key: generateIdempotencyKey() };
+    }
     try {
-      const order = await api.checkout(token, shippingAddress);
+      const order = await api.checkout(token, trimmedAddress, {
+        idempotencyKey: idempotencyRef.current.key,
+        cartSignature: cart.cartSignature,
+      });
+      idempotencyRef.current = null;
       await refreshCart();
       navigate('/orders', { state: { newOrderNumber: order.orderNumber } });
     } catch (err) {

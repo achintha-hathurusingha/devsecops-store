@@ -1,4 +1,4 @@
-import { ShoppingBag } from 'lucide-react';
+import { ShoppingBag, Star } from 'lucide-react';
 import type { Product } from '../types';
 
 interface ProductCardProps {
@@ -10,6 +10,17 @@ interface ProductCardProps {
 
 export function ProductCard({ product, onAddToCart, onSelect, busy = false }: ProductCardProps) {
   const outOfStock = product.stockQuantity <= 0;
+  const lowStock = product.lowStock ?? (product.stockQuantity > 0 && product.stockQuantity <= 5);
+
+  let stockLabel = `${product.stockQuantity} in stock`;
+  let stockClass = 'text-emerald-700';
+  if (outOfStock) {
+    stockLabel = 'Out of stock';
+    stockClass = 'font-semibold text-rose-600';
+  } else if (lowStock) {
+    stockLabel = `Low stock (${product.stockQuantity} left)`;
+    stockClass = 'font-semibold text-amber-700';
+  }
 
   return (
     <article
@@ -36,14 +47,18 @@ export function ProductCard({ product, onAddToCart, onSelect, busy = false }: Pr
         <span className="absolute left-3 top-3 rounded-full bg-white/90 px-2.5 py-1 text-xs font-medium text-slate-700 backdrop-blur">
           {product.categoryName}
         </span>
+        {product.featured && (
+          <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-amber-500/95 px-2.5 py-1 text-xs font-semibold text-white shadow-xs">
+            <Star className="h-3 w-3 fill-current" />
+            Featured
+          </span>
+        )}
       </button>
 
       <div className="flex flex-1 flex-col p-4">
         <div className="mb-1 flex items-center justify-between gap-2 text-xs text-slate-500">
           <span className="font-mono">{product.sku}</span>
-          <span className={outOfStock ? 'font-semibold text-rose-600' : 'text-emerald-700'}>
-            {outOfStock ? 'Out of stock' : `${product.stockQuantity} in stock`}
-          </span>
+          <span className={stockClass}>{stockLabel}</span>
         </div>
 
         <button

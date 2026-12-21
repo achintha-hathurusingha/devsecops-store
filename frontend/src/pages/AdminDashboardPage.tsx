@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Package, PlusCircle, ShieldAlert } from 'lucide-react';
+import { History, Package, PlusCircle, ShieldAlert, Star } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import type { Category, Order, OrderStatus, Product } from '../types';
+import type { AdminAuditLog, Category, Order, OrderStatus, Product } from '../types';
 
 const ORDER_STATUSES: OrderStatus[] = [
   'PLACED',
@@ -18,6 +18,7 @@ export function AdminDashboardPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AdminAuditLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -30,19 +31,28 @@ export function AdminDashboardPage() {
   const [stockQuantity, setStockQuantity] = useState('10');
   const [imageUrl, setImageUrl] = useState('');
   const [categoryId, setCategoryId] = useState('1');
+  const [featured, setFeatured] = useState(false);
+
+  const loadAuditLogs = useCallback(async () => {
+    if (!token || !isAdmin) return;
+    const logs = await api.adminListAuditLogs(token, { page: 0, size: 10 });
+    setAuditLogs(logs.items);
+  }, [token, isAdmin]);
 
   const loadData = useCallback(async () => {
     if (!token || !isAdmin) return;
     setLoading(true);
     try {
-      const [p, c, o] = await Promise.all([
+      const [p, c, o, a] = await Promise.all([
         api.adminListProducts(token),
         api.listCategories(),
         api.adminListOrders(token),
+        api.adminListAuditLogs(token, { page: 0, size: 10 }),
       ]);
       setProducts(p);
       setCategories(c);
       setOrders(o);
+      setAuditLogs(a.items);
       if (c.length > 0) setCategoryId(String(c[0].id));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load admin data');
@@ -81,11 +91,13 @@ export function AdminDashboardPage() {
         imageUrl,
         active: true,
         categoryId: Number(categoryId),
+        featured,
       });
       setSku('');
       setName('');
       setDescription('');
       setImageUrl('');
+      setFeatured(false);
       setMessage('Product created and cache refreshed.');
       await loadData();
     } catch (err) {
@@ -100,8 +112,21 @@ export function AdminDashboardPage() {
       const updated = await api.adminUpdateStock(token, product.id, nextStock);
       setProducts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
       setMessage(`Updated stock for ${updated.sku} to ${updated.stockQuantity}.`);
+      await loadAuditLogs();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to update stock');
+    }
+  };
+
+  const handleToggleFeatured = async (product: Product) => {
+    setError(null);
+    try {
+      const updated = await api.adminUpdateFeatured(token, product.id, !product.featured);
+      setProducts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+      setMessage(`Product ${updated.sku} ${updated.featured ? 'featured' : 'unfeatured'}.`);
+      await loadAuditLogs();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to update featured status');
     }
   };
 
@@ -117,9 +142,11 @@ export function AdminDashboardPage() {
         imageUrl: product.imageUrl ?? '',
         active: !product.active,
         categoryId: product.categoryId,
+        featured: product.featured,
       });
       setProducts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
       setMessage(`Product ${updated.sku} marked ${updated.active ? 'active' : 'inactive'}.`);
+      await loadAuditLogs();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to update product status');
     }
@@ -136,13 +163,14 @@ export function AdminDashboardPage() {
       );
       setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
       setMessage(`Order ${updated.orderNumber} marked as ${updated.status}.`);
+      await loadAuditLogs();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to update order status');
     }
   };
 
   const totalRevenue = orders.reduce((acc, o) => acc + o.totalAmount, 0);
-  const lowStockCount = products.filter((p) => p.stockQuantity < 15).length;
+  const lowStockCount = products.filter((p) => p.lowStock ?? (p.stockQuantity > 0 && p.stockQuantity <= 5)).length;
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
@@ -171,7 +199,7 @@ export function AdminDashboardPage() {
           <p className="mt-1 text-2xl font-bold text-slate-900">{products.length}</p>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <p className="text-xs font-semibold uppercase text-slate-500">Low Stock (&lt; 15)</p>
+          <p className="text-xs font-semibold uppercase text-slate-500">Low Stock (&le; 5)</p>
           <p className="mt-1 text-2xl font-bold text-amber-600">{lowStockCount}</p>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
@@ -248,9 +276,18 @@ export function AdminDashboardPage() {
             onChange={(e) => setDescription(e.target.value)}
             className="rounded-xl border border-slate-200 px-3 py-2 text-sm sm:col-span-2"
           />
+          <label className="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              checked={featured}
+              onChange={(e) => setFeatured(e.target.checked)}
+              className="h-4 w-4 rounded border-slate-300 text-amber-500 focus:ring-amber-400"
+            />
+            Featured product
+          </label>
           <button
             type="submit"
-            className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500"
+            className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 sm:col-span-3"
           >
             Create Product
           </button>
@@ -277,6 +314,7 @@ export function AdminDashboardPage() {
                   <th className="px-6 py-3">Category</th>
                   <th className="px-6 py-3">Price</th>
                   <th className="px-6 py-3">Stock</th>
+                  <th className="px-6 py-3">Featured</th>
                   <th className="px-6 py-3">Status</th>
                 </tr>
               </thead>
@@ -305,6 +343,21 @@ export function AdminDashboardPage() {
                           +5
                         </button>
                       </div>
+                    </td>
+                    <td className="px-6 py-3">
+                      <button
+                        type="button"
+                        aria-label={`Toggle featured status for ${p.sku}`}
+                        onClick={() => void handleToggleFeatured(p)}
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold transition ${
+                          p.featured
+                            ? 'bg-amber-100 text-amber-800 hover:bg-amber-200'
+                            : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
+                        }`}
+                      >
+                        <Star className="h-3 w-3" />
+                        {p.featured ? 'Featured' : 'Standard'}
+                      </button>
                     </td>
                     <td className="px-6 py-3">
                       <button
@@ -369,6 +422,47 @@ export function AdminDashboardPage() {
                 <tr>
                   <td colSpan={4} className="px-6 py-8 text-center text-slate-500">
                     No customer orders placed yet.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Admin Audit Log */}
+      <section className="mt-8 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        <div className="border-b border-slate-200 px-6 py-4">
+          <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
+            <History className="h-4 w-4 text-indigo-600" />
+            Recent Admin Audit Log
+          </h2>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="min-w-full divide-y divide-slate-200 text-sm">
+            <thead className="bg-slate-50 text-left text-xs font-semibold uppercase text-slate-500">
+              <tr>
+                <th className="px-6 py-3">Actor</th>
+                <th className="px-6 py-3">Action</th>
+                <th className="px-6 py-3">Entity</th>
+                <th className="px-6 py-3">Details</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {auditLogs.map((entry) => (
+                <tr key={entry.id}>
+                  <td className="px-6 py-3 text-slate-700">{entry.actorEmail}</td>
+                  <td className="px-6 py-3 font-mono text-xs font-semibold text-indigo-700">{entry.action}</td>
+                  <td className="px-6 py-3 font-mono text-xs text-slate-600">
+                    {entry.entityType} #{entry.entityId}
+                  </td>
+                  <td className="px-6 py-3 text-xs text-slate-600">{entry.details}</td>
+                </tr>
+              ))}
+              {auditLogs.length === 0 && (
+                <tr>
+                  <td colSpan={4} className="px-6 py-8 text-center text-slate-500">
+                    No admin audit events recorded yet.
                   </td>
                 </tr>
               )}

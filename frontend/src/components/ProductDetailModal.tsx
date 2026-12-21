@@ -111,7 +111,14 @@ export function ProductDetailModal({ product, onClose, onAddToCart }: ProductDet
           )}
           <div className="p-6">
             <div className="flex items-center justify-between text-xs text-slate-500">
-              <span className="font-semibold text-indigo-600">{product.categoryName}</span>
+              <div className="flex items-center gap-2">
+                <span className="font-semibold text-indigo-600">{product.categoryName}</span>
+                {product.featured && (
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                    Featured
+                  </span>
+                )}
+              </div>
               <span className="font-mono">{product.sku}</span>
             </div>
             <h2 id="product-detail-title" className="mt-1 text-xl font-bold text-slate-900">
@@ -124,7 +131,11 @@ export function ProductDetailModal({ product, onClose, onAddToCart }: ProductDet
                   ${product.price.toFixed(2)}
                 </span>
                 <span className="ml-2 text-xs text-slate-500">
-                  ({product.stockQuantity} available)
+                  ({product.stockQuantity} available
+                  {(product.lowStock ?? (product.stockQuantity > 0 && product.stockQuantity <= 5))
+                    ? ' · Low stock'
+                    : ''}
+                  )
                 </span>
               </div>
               <button

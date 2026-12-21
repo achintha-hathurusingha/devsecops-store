@@ -6,7 +6,7 @@ import { api } from '../api/client';
 import { AuthProvider } from '../context/AuthContext';
 import { CartProvider } from '../context/CartContext';
 import { StorefrontPage } from '../pages/StorefrontPage';
-import type { Product } from '../types';
+import type { PagedResponse, Product } from '../types';
 
 const sampleProducts: Product[] = [
   {
@@ -15,14 +15,29 @@ const sampleProducts: Product[] = [
     name: 'FIDO2 Security Key',
     description: 'Phishing-resistant hardware MFA.',
     price: 55,
-    stockQuantity: 60,
+    stockQuantity: 3,
     imageUrl: 'https://example.com/key.png',
     active: true,
+    featured: true,
+    lowStock: true,
     categoryId: 1,
     categoryName: 'Security Tools',
     categorySlug: 'security-tools',
   },
 ];
+
+function pageOf(items: Product[], page = 0, totalPages = 1, totalElements = items.length): PagedResponse<Product> {
+  return {
+    items,
+    page,
+    size: 8,
+    totalElements,
+    totalPages,
+    hasNext: page + 1 < totalPages,
+    hasPrevious: page > 0,
+    sort: 'featured',
+  };
+}
 
 describe('StorefrontPage', () => {
   afterEach(() => {
@@ -30,16 +45,18 @@ describe('StorefrontPage', () => {
     vi.restoreAllMocks();
   });
 
-  it('loads categories/products, filters by category/search/price, and opens accessible modal', async () => {
+  it('loads paginated products, applies filters/sorting/pagination, and opens accessible modal', async () => {
     const user = userEvent.setup();
     vi.spyOn(api, 'listCategories').mockResolvedValue([
       { id: 1, name: 'Security Tools', slug: 'security-tools', description: 'MFA keys' },
     ]);
-    const listProductsSpy = vi
-      .spyOn(api, 'listProducts')
-      .mockResolvedValueOnce(sampleProducts)
-      .mockResolvedValueOnce(sampleProducts)
-      .mockResolvedValue([]);
+    const searchSpy = vi
+      .spyOn(api, 'searchProducts')
+      .mockResolvedValueOnce(pageOf(sampleProducts, 0, 2, 12))
+      .mockResolvedValueOnce(pageOf(sampleProducts, 0, 2, 12))
+      .mockResolvedValueOnce(pageOf(sampleProducts, 1, 2, 12))
+      .mockResolvedValueOnce(pageOf(sampleProducts, 0, 1, 1))
+      .mockResolvedValue(pageOf([], 0, 0, 0));
 
     render(
       <MemoryRouter>
@@ -54,41 +71,44 @@ describe('StorefrontPage', () => {
     await waitFor(() => {
       expect(screen.getByText('FIDO2 Security Key')).toBeInTheDocument();
     });
+    expect(screen.getByText('12 products')).toBeInTheDocument();
+    expect(screen.getByText('Low stock (3 left)')).toBeInTheDocument();
 
     // Category filter
     await user.click(screen.getByRole('button', { name: 'Security Tools' }));
-    expect(listProductsSpy).toHaveBeenCalledWith(
-      expect.objectContaining({ category: 'security-tools' }),
+    expect(searchSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ category: 'security-tools', page: 0 }),
     );
 
-    // Open product detail modal via native button trigger
-    const triggerButton = screen.getByRole('button', { name: 'FIDO2 Security Key' });
-    await user.click(triggerButton);
+    // Next page
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await waitFor(() => {
+      expect(searchSpy).toHaveBeenCalledWith(expect.objectContaining({ page: 1 }));
+    });
+    expect(screen.getByText('Page 2 of 2')).toBeInTheDocument();
 
-    const dialog = screen.getByRole('dialog');
-    expect(dialog).toBeInTheDocument();
-    const closeBtn = screen.getByRole('button', { name: 'Close modal' });
-    expect(closeBtn).toHaveFocus();
+    // Featured & In Stock toggles + Sort
+    await user.click(screen.getByRole('button', { name: /featured only/i }));
+    await waitFor(() => {
+      expect(searchSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ featured: true, page: 0 }),
+      );
+    });
+    await user.click(screen.getByRole('button', { name: /in stock only/i }));
+    await user.selectOptions(screen.getByLabelText('Sort products'), 'price_asc');
+    await waitFor(() => {
+      expect(searchSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ inStock: true, sort: 'price_asc', page: 0 }),
+      );
+    });
 
-    // Tab cycles from last button back to close button
-    const modalAddBtn = within(dialog).getByRole('button', { name: /^add to cart$/i });
-    await user.tab();
-    expect(modalAddBtn).toHaveFocus();
-    await user.tab();
-    expect(closeBtn).toHaveFocus();
-    await user.tab({ shift: true });
-    expect(modalAddBtn).toHaveFocus();
-
-    // Escape closes modal and restores focus to trigger
-    await user.keyboard('{Escape}');
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(triggerButton).toHaveFocus();
-
-    // Backdrop native button also closes modal
-    await user.click(triggerButton);
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Close modal backdrop' }));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    // Clear filters
+    await user.click(screen.getByRole('button', { name: /clear filters/i }));
+    await waitFor(() => {
+      expect(searchSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ sort: 'featured', page: 0 }),
+      );
+    });
 
     // Search + price filters leading to empty state
     await user.type(screen.getByLabelText('Search products'), 'nonexistent');
@@ -100,10 +120,10 @@ describe('StorefrontPage', () => {
     });
   });
 
-  it('redirects guest to /auth and allows signed-in user to add to cart from modal', async () => {
+  it('opens accessible product detail modal with keyboard trap, Escape close, and add-to-cart flow', async () => {
     const user = userEvent.setup();
     vi.spyOn(api, 'listCategories').mockResolvedValue([]);
-    vi.spyOn(api, 'listProducts').mockResolvedValue(sampleProducts);
+    vi.spyOn(api, 'searchProducts').mockResolvedValue(pageOf(sampleProducts));
 
     // Guest click redirects to /auth
     const guestView = render(
@@ -122,6 +142,33 @@ describe('StorefrontPage', () => {
     await waitFor(() => {
       expect(screen.getByText('FIDO2 Security Key')).toBeInTheDocument();
     });
+
+    const triggerButton = screen.getByRole('button', { name: 'FIDO2 Security Key' });
+    await user.click(triggerButton);
+
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toBeInTheDocument();
+    expect(within(dialog).getByText('Featured')).toBeInTheDocument();
+    expect(within(dialog).getByText(/Low stock/i)).toBeInTheDocument();
+
+    const closeBtn = screen.getByRole('button', { name: 'Close modal' });
+    expect(closeBtn).toHaveFocus();
+    const modalAddBtn = within(dialog).getByRole('button', { name: /^add to cart$/i });
+    await user.tab();
+    expect(modalAddBtn).toHaveFocus();
+    await user.tab();
+    expect(closeBtn).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(modalAddBtn).toHaveFocus();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(triggerButton).toHaveFocus();
+
+    await user.click(triggerButton);
+    await user.click(screen.getByRole('button', { name: 'Close modal backdrop' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
     await user.click(screen.getByRole('button', { name: /add to cart/i }));
     await waitFor(() => {
       expect(screen.getByText('Auth Redirect Page')).toBeInTheDocument();
@@ -153,8 +200,7 @@ describe('StorefrontPage', () => {
       expect(screen.getByText('FIDO2 Security Key')).toBeInTheDocument();
     });
     await user.click(screen.getByRole('button', { name: 'FIDO2 Security Key' }));
-    const dialog = screen.getByRole('dialog');
-    await user.click(within(dialog).getByRole('button', { name: /^add to cart$/i }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^add to cart$/i }));
 
     expect(await screen.findByRole('status')).toHaveTextContent(
       'Added "FIDO2 Security Key" to your cart.',
