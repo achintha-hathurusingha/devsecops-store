@@ -2,67 +2,86 @@
 
 ## Overview
 
-Modern DevOps Store is a containerized 3-tier e-commerce platform built as a **modular monolith** backend (Java 21 + Spring Boot 4) paired with a React + TypeScript SPA frontend, MySQL 8.4 for relational persistence, and Redis 7.4 for product/category read caching.
+Modern DevOps Store is a containerized 3-tier e-commerce platform built as a **modular monolith** backend (Java 21 + Spring Boot 4.2) paired with a React + TypeScript SPA frontend, MySQL 8.4 (Percona Server 8.4 in CI/staging) for relational persistence, and Redis / Valkey 8 for product/category read caching.
 
 ```mermaid
 flowchart LR
     Browser["Browser / Playwright E2E"] --> Nginx["Frontend Container (Nginx + React SPA)"]
     Nginx -->|/api, /actuator, /swagger-ui| Backend["Backend Container (Spring Boot 4 / Java 21)"]
-    Backend --> MySQL[("MySQL 8.4 + Flyway Migrations")]
-    Backend --> Redis[("Redis 7.4 Cache")]
-```
-
-## Repository Structure
-
-```text
-.
-├── backend/                  # Java 21 + Spring Boot 4 + Maven modular monolith
-│   ├── src/main/java/com/devops/store/
-│   │   ├── admin/            # AdminController (ROLE_ADMIN inventory & order APIs)
-│   │   ├── auth/             # Registration, login, JWT issuance, BCrypt users
-│   │   ├── cart/             # Persistent per-user shopping cart
-│   │   ├── catalog/          # Categories, products, search/filtering, Redis cache
-│   │   ├── common/           # ApiError, domain exceptions, GlobalExceptionHandler
-│   │   ├── config/           # SecurityConfig, CacheConfig, OpenApiConfig, DataSeeder
-│   │   ├── order/            # Transactional checkout, stock deduction, order tracking
-│   │   └── security/         # JwtService, JwtAuthenticationFilter, CustomUserDetailsService
-│   ├── src/main/resources/
-│   │   ├── application.yml   # 12-factor environment-driven configuration
-│   │   └── db/migration/     # Flyway V1 schema + V2 catalog seed data
-│   ├── src/test/java/        # Unit (*Test.java) & MySQL Testcontainers (*IT.java)
-│   └── Dockerfile            # Multi-stage Maven build -> non-root Temurin 21 JRE
-├── frontend/                 # React 19 + TypeScript + Vite + Tailwind CSS 4
-│   ├── src/                  # Pages, components, contexts, typed API client, Vitest tests
-│   ├── e2e/                  # Playwright end-to-end specs
-│   ├── nginx.conf            # SPA fallback + reverse proxy to backend:8080
-│   └── Dockerfile            # Multi-stage Node build -> Nginx 1.27 Alpine
-├── docs/                     # Architecture & API documentation
-├── docker-compose.yml        # Local full-stack environment (MySQL, Redis, Backend, Frontend)
-└── .env.example              # Sample environment variables (never commit .env)
+    Backend --> MySQL[("MySQL / Percona 8.4 + Flyway V1-V4")]
+    Backend --> Redis[("Redis / Valkey 8 Cache")]
 ```
 
 ## Layering & Modular Monolith Design
 
 Each domain module (`auth`, `catalog`, `cart`, `order`, `admin`) follows a strict Controller -> Service -> Repository boundary:
 
-1. **Controllers**: Handle HTTP routing, Bean Validation (`@Valid`), OpenAPI annotations, and HTTP status codes. No business logic or direct repository access.
-2. **Services**: Own transactional boundaries (`@Transactional`), authorization checks, stock validation, and Redis cache annotations (`@Cacheable`, `@CacheEvict`).
-3. **Repositories**: Spring Data JPA interfaces with parameterized JPQL queries (`ProductRepository.searchActive`) to prevent SQL injection.
-4. **Centralized Error Handling**: `GlobalExceptionHandler` maps validation, domain, and security exceptions to a consistent `ApiError` JSON envelope without leaking stack traces.
+1. **Controllers**: Handle HTTP routing, Bean Validation (`@Valid`), OpenAPI annotations, and HTTP status codes.
+2. **Services**: Own transactional boundaries, authorization checks, concurrency locking/retries, audit logging, and cache recovery/invalidation.
+3. **Repositories**: Spring Data JPA interfaces with parameterized JPQL queries and allowlisted `Sort` mappings (unique `id` tie-breaker on every mode) to prevent SQL injection and non-deterministic pagination.
+4. **Centralized Error Handling**: `GlobalExceptionHandler` maps validation, domain, concurrency (`409 Conflict`), and security exceptions to a consistent `ApiError` envelope including `correlationId`, without leaking stack traces.
 
 ## Security Design
 
 - **Stateless JWT Authentication**: Signed with HMAC-SHA256 using `JWT_SECRET` (enforced >= 32 bytes at startup).
 - **Password Hashing**: `BCryptPasswordEncoder(12)` for all user accounts.
 - **Role-Based Access Control (RBAC)**:
-  - Public: `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `GET /api/v1/products/**`, `GET /api/v1/categories/**`, `/actuator/health/**`, `/swagger-ui/**`.
+  - Public: `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `GET /api/v1/products/**`, `GET /api/v1/categories/**`, `/actuator/health/**`, `/actuator/info`, `/v3/api-docs/**`, `/swagger-ui/**` (Swagger disabled in `prod`).
   - Authenticated (`CUSTOMER` / `ADMIN`): `/api/v1/auth/me`, `/api/v1/cart/**`, `/api/v1/orders/**`.
-  - Administrator (`ROLE_ADMIN` enforced at both `SecurityFilterChain` and `@PreAuthorize`): `/api/v1/admin/**`.
-- **Zero Hardcoded Credentials**: Database passwords, JWT secrets, and optional demo user passwords are read strictly from environment variables.
-- **Non-Root Containers**: Backend runtime runs as unprivileged `appuser`.
+  - Administrator (`ROLE_ADMIN` enforced at both `SecurityFilterChain` and `@PreAuthorize`): `/api/v1/admin/**` (including `/api/v1/admin/audit-logs`), `/actuator/metrics/**`.
+- **Forwarded-Header Trust & Proxy Restrictions**:
+  - `server.forward-headers-strategy` defaults to **`none`** in `application.yml` and `application-local.yml` so untrusted `X-Forwarded-For` / `X-Forwarded-Proto` headers are ignored unless explicitly enabled.
+  - `application-staging.yml` trusts only loopback (`127\.0\.0\.1`) by default (override `TRUSTED_PROXY_REGEX` to match the exact controlled Nginx reverse proxy IP).
+  - `application-prod.yml` trusts only the controlled ALB subnet regex (`10\.20\.1\.\d+|10\.20\.2\.\d+` by default; override via `TRUSTED_PROXY_REGEX`) — **never** broad RFC-1918 ranges. Always pair application-level proxy regexes with network-level controls (security groups / firewall rules restricting inbound backend traffic exclusively to the proxy/ALB security group).
+- **Zero Hardcoded Credentials**: Database passwords, Valkey passwords, JWT secrets, and optional demo user passwords are injected strictly via environment variables or mounted secret files (`configtree:/run/secrets/`).
+- **Non-Root Containers**: Backend runtime runs as unprivileged UID `10001`; frontend Nginx runtime runs as UID `101`.
 
-## Caching & Observability
+## Concurrency, Idempotency & Inventory Integrity
 
-- **Redis Caching**: `categories` and `products` caches use JSON serialization with a 5-minute TTL and automatic eviction on admin catalog mutations and customer checkout.
-- **Structured Logging**: Spring Boot ECS JSON console logging (`LOG_FORMAT=ecs`) for easy ingestion into log aggregators.
-- **Health Probes**: Spring Boot Actuator exposes `/actuator/health`, `/actuator/health/liveness`, `/actuator/health/readiness`, and `/actuator/info`.
+- **Pessimistic + Optimistic + DB Defense-in-Depth**:
+  - `OrderService` acquires InnoDB `SELECT ... FOR UPDATE` locks in ascending product ID order during checkout. Consistent ordering reduces deadlock probability, **not** eliminates it completely (other transactions or index locks can still deadlock).
+  - Therefore checkout runs inside a **bounded retry loop** (`CHECKOUT_RETRY_MAX_ATTEMPTS=3`, exponential backoff + jitter) for transient `DeadlockLoserDataAccessException`, `CannotAcquireLockException`, `PessimisticLockingFailureException`, `LockTimeoutException`, and `ObjectOptimisticLockingFailureException`, recording `store.checkout.db_retry` and `store.checkout.db_retry_exhausted`.
+  - `Product` also carries JPA `@Version` and MySQL enforces `CHECK (stock_quantity >= 0)`.
+- **Checkout Idempotency (`checkout_idempotency`)**:
+  - Supports optional `Idempotency-Key` header (`^[A-Za-z0-9._:-]{1,128}$`) scoped uniquely per `(user_id, idempotency_key)`.
+  - Intent hash binds normalized `shippingAddress` **and** deterministic `cartSignature` (SHA-256 of sorted `productId:quantity`).
+  - Duplicate detection executes **before** mutable cart validation and stock checks.
+  - A `REQUIRES_NEW` `IN_PROGRESS` reservation handles simultaneous duplicate requests across multiple ECS replicas (`DataIntegrityViolationException` waits/resolves to the winner's committed order or returns `409 Conflict`).
+  - Order creation, stock deduction, cart clear, and `COMPLETED` idempotency persistence commit atomically in one transaction.
+  - Retention cleanup: `@Scheduled` `purgeExpiredIdempotencyKeys()` prunes records older than `IDEMPOTENCY_TTL_HOURS` (default `24h`).
+
+## Redis Resilience & Caching Trade-Offs
+
+- **Explicit Bounded TTLs**: `categories` defaults to `5m` (`CACHE_CATEGORIES_TTL`) and `products` defaults to `60s` (`CACHE_PRODUCTS_TTL`) to bound stale data lifetime.
+- **Post-Commit Guarded Operations**: `ResilientCacheManager` wraps `RedisCache` with `ResilientCache` **underneath** `TransactionAwareCacheDecorator`. Deferred `afterCommit` evictions catch all Redis runtime errors, increment `store.cache.errors`, mark `CacheRecoveryCoordinator.invalidationMissed = true`, and never fail a committed checkout.
+- **Recovery From Missed Invalidations**: While `invalidationMissed` is true, reads bypass Redis and hit authoritative MySQL. Once the cooldown (`CACHE_RECOVERY_COOLDOWN_MS=5000`) elapses and Redis responds again, `CacheRecoveryCoordinator` clears registered caches to purge stale entries (e.g., pre-purchase stock counts) before resuming cached reads, recording `store.cache.recovery_clear`.
+- **Availability Caveat**: This design improves fault tolerance during transient Redis outages, **not** guaranteed 100% availability — sustained Redis loss shifts read traffic onto MySQL and is bounded by HikariCP pool limits. MySQL remains strictly authoritative for all checkout stock validation and writes.
+- **TLS & Auth**: `REDIS_PASSWORD` and `REDIS_SSL_ENABLED` (`true` in `prod` profile) are supported alongside explicit connect/command/shutdown timeouts.
+
+## Admin Audit Logging & Data Minimization
+
+- Every admin mutation (`PRODUCT_CREATED`, `PRODUCT_UPDATED`, `PRODUCT_STOCK_UPDATED`, `PRODUCT_FEATURED_TOGGLED`, `ORDER_STATUS_UPDATED`) writes to `admin_audit_logs` inside the **same DB transaction** as the mutation.
+- Captures `actor_email`, `action`, `entity_type`, `entity_id`, `correlation_id`, sanitized `details` (<= 500 chars, newlines stripped, never credentials/tokens/shipping addresses), and `created_at`.
+- Retention cleanup: `@Scheduled` `purgeExpiredAuditLogs()` removes entries older than `AUDIT_RETENTION_DAYS` (default `90`).
+
+## ECS Database Connection Budgeting (HikariCP)
+
+With default `DB_POOL_MAX_SIZE=10` per task:
+
+| ECS Backend Tasks | Max Pooled Connections | Notes |
+| --- | --- | --- |
+| 2 (steady minimum) | 20 | Baseline Multi-AZ HA |
+| 4 | 40 | Moderate autoscaling |
+| 6 (target max) | 60 | Autoscaling cap |
+| 12 (200% rolling surge) | 120 | Size RDS `max_connections` accordingly (or lower `DB_POOL_MAX_SIZE` to `5–6` on `db.t4g.micro`/`small` tiers) |
+
+Reserve headroom above peak surge connections for Flyway, monitoring, and admin sessions (for example, `>= 25%` headroom on RDS `max_connections`).
+
+## Observability & Release Metadata
+
+- **Structured ECS JSON Logging**: `LOG_FORMAT=ecs` enriched automatically with SLF4J MDC `correlationId` (`CorrelationIdFilter`).
+- **Health Probes**: `/actuator/health`, `/actuator/health/liveness`, and `/actuator/health/readiness` (`readinessState,db`).
+- **Release Identification**: `spring-boot:build-info` + `ReleaseInfoContributor` expose safe metadata (`name`, `environment`, `version`, `commit`) at `/actuator/info` with `management.info.env.enabled=false`.
+- **Custom Micrometer Metrics**: `store.checkout.success`, `store.checkout.failure`, `store.checkout.db_retry`, `store.checkout.db_retry_exhausted`, `store.checkout.idempotent_replay`, `store.checkout.idempotent_conflict`, `store.cache.errors`, `store.cache.recovery_clear`, `store.admin.audit.events`.
+
+See [ROLLING_DEPLOYMENT_AND_MIGRATIONS.md](ROLLING_DEPLOYMENT_AND_MIGRATIONS.md) for expand-only V3/V4 migration safety, mixed-version `@Version` considerations, and rollback procedures.

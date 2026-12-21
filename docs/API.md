@@ -1,10 +1,18 @@
 # REST API Reference — Modern DevOps Store
 
-Interactive OpenAPI / Swagger UI is available when the backend is running:
+Interactive OpenAPI / Swagger UI is available when the backend is running (`SPRINGDOC_ENABLED=true`, disabled by default in `prod` profile):
 - **Swagger UI**: `http://localhost:8080/swagger-ui.html` (or `http://localhost:3000/swagger-ui/index.html` via Docker Compose)
 - **OpenAPI JSON**: `http://localhost:8080/v3/api-docs`
 
 All protected endpoints require an `Authorization: Bearer <jwt>` header.
+
+## Common Headers
+
+| Header | Direction | Description |
+| --- | --- | --- |
+| `X-Correlation-Id` | Request / Response | Optional safe correlation ID (`^[A-Za-z0-9._-]{1,64}$`); echoed on responses and written to structured ECS logs (`correlationId`). Invalid/missing values are replaced with a generated UUID. |
+| `Idempotency-Key` | Request | Optional key (`^[A-Za-z0-9._:-]{1,128}$`) on `POST /api/v1/orders/checkout` for safe retries across replicas. |
+| `Idempotency-Replayed` | Response | Returned as `true` (`200 OK`) when an idempotent checkout replay returns a previously created order. |
 
 ## Authentication (`/api/v1/auth`)
 
@@ -18,15 +26,26 @@ All protected endpoints require an `Authorization: Bearer <jwt>` header.
 
 | Method | Endpoint | Auth | Description |
 | --- | --- | --- | --- |
-| `GET` | `/api/v1/categories` | Public | List all categories sorted by name (Redis cached). |
-| `GET` | `/api/v1/products` | Public | Search/filter active products (`category`, `q`, `minPrice`, `maxPrice`). |
+| `GET` | `/api/v1/categories` | Public | List all categories sorted by name (Redis cached, configurable TTL). |
+| `GET` | `/api/v1/products` | Public | Backward-compatible array response. Optional query params: `category`, `q`, `minPrice`, `maxPrice`, `featured`, `inStock`, `sort`. |
+| `GET` | `/api/v1/products/search` | Public | Paginated search returning `PagedResponse<ProductResponse>` (`items`, `page`, `size`, `totalElements`, `totalPages`, `hasNext`, `hasPrevious`, `sort`). Params: `category`, `q`, `minPrice`, `maxPrice`, `featured`, `inStock`, `sort`, `page` (default `0`), `size` (default `8`, max `50`). |
 | `GET` | `/api/v1/products/{id}` | Public | Fetch single product details by ID (Redis cached). |
+
+### Allowlisted `sort` values
+All sort modes include a unique `id` tie-breaker for deterministic pagination:
+- `featured` (default): `featured DESC, id ASC`
+- `price_asc`: `price ASC, id ASC`
+- `price_desc`: `price DESC, id ASC`
+- `name_asc`: `name ASC, id ASC`
+- `newest`: `createdAt DESC, id DESC`
+
+Unknown `sort` values return `400 Bad Request`.
 
 ## Shopping Cart (`/api/v1/cart`)
 
 | Method | Endpoint | Auth | Description |
 | --- | --- | --- | --- |
-| `GET` | `/api/v1/cart` | Bearer | Retrieve current user's cart items, total count, and subtotal. |
+| `GET` | `/api/v1/cart` | Bearer | Retrieve current user's cart items, total count, subtotal, and deterministic `cartSignature` (SHA-256 of sorted `productId:quantity`). |
 | `POST` | `/api/v1/cart/items` | Bearer | Add product `{ productId, quantity }` (validates active status & stock). |
 | `PATCH` | `/api/v1/cart/items/{itemId}` | Bearer | Update item quantity `{ quantity }` (validates ownership & stock). |
 | `DELETE` | `/api/v1/cart/items/{itemId}` | Bearer | Remove a single item from the cart. |
@@ -36,41 +55,45 @@ All protected endpoints require an `Authorization: Bearer <jwt>` header.
 
 | Method | Endpoint | Auth | Description |
 | --- | --- | --- | --- |
-| `POST` | `/api/v1/orders/checkout` | Bearer | Convert cart into a `PAID` order, deduct stock transactionally, clear cart (`201 Created`). |
+| `POST` | `/api/v1/orders/checkout` | Bearer | Convert cart into a `PAID` order using pessimistic row locking + bounded retries. Accepts `{ shippingAddress, cartSignature? }` and optional `Idempotency-Key` header. Returns `201 Created` (fresh), `200 OK` + `Idempotency-Replayed: true` (idempotent replay), `409 Conflict` (key reused with different intent or in-progress contention). |
 | `GET` | `/api/v1/orders` | Bearer | List authenticated user's order history (newest first). |
 | `GET` | `/api/v1/orders/track/{orderNumber}` | Bearer | Track an order by `orderNumber` (accessible to owner or `ADMIN`). |
 
 ## Admin Operations (`/api/v1/admin`)
 
-Requires `ROLE_ADMIN`. Non-admin tokens receive `403 Forbidden`.
+Requires `ROLE_ADMIN`. Non-admin tokens receive `403 Forbidden`. All mutations persist an atomic audit record in `admin_audit_logs`.
 
 | Method | Endpoint | Auth | Description |
 | --- | --- | --- | --- |
 | `GET` | `/api/v1/admin/products` | Admin | List all products including inactive items. |
-| `POST` | `/api/v1/admin/products` | Admin | Create a new product and evict product cache (`201 Created`). |
-| `PUT` | `/api/v1/admin/products/{id}` | Admin | Update product metadata, price, category, or active flag. |
+| `POST` | `/api/v1/admin/products` | Admin | Create a new product (`featured` optional, defaults to `false`) and evict product cache (`201 Created`). |
+| `PUT` | `/api/v1/admin/products/{id}` | Admin | Update product metadata. When `featured` is omitted (`null`), the existing value is preserved. |
 | `PATCH` | `/api/v1/admin/products/{id}/stock` | Admin | Update inventory quantity `{ stockQuantity }`. |
+| `PATCH` | `/api/v1/admin/products/{id}/featured` | Admin | Toggle featured flag `{ featured }`. |
 | `GET` | `/api/v1/admin/orders` | Admin | List all customer orders across the store. |
 | `PATCH` | `/api/v1/admin/orders/{id}/status` | Admin | Update order status (`PLACED`, `PAID`, `PROCESSING`, `SHIPPED`, `DELIVERED`, `CANCELLED`) and optional `trackingNumber`. |
+| `GET` | `/api/v1/admin/audit-logs` | Admin | Paginated read-only admin mutation audit log (`page`, `size`, optional `action`, `entityType`). |
 
 ## Observability (`/actuator`)
 
 | Method | Endpoint | Auth | Description |
 | --- | --- | --- | --- |
-| `GET` | `/actuator/health` | Public | Application health summary (`UP` / `DOWN`). |
-| `GET` | `/actuator/health/liveness` | Public | Container liveness probe. |
-| `GET` | `/actuator/health/readiness` | Public | Container readiness probe. |
-| `GET` | `/actuator/info` | Public | Application metadata. |
+| `GET` | `/actuator/health` | Public | Application health summary (`UP` / `DOWN`). `show-details` defaults to `when_authorized` (`never` in `prod`). |
+| `GET` | `/actuator/health/liveness` | Public | Container liveness probe (`livenessState`). |
+| `GET` | `/actuator/health/readiness` | Public | Container readiness probe (`readinessState,db`). Excludes Redis so transient cache issues degrade gracefully without restart loops. |
+| `GET` | `/actuator/info` | Public | Safe build and release metadata (`build.*`, `release.name`, `release.environment`, `release.version`, `release.commit`). |
+| `GET` | `/actuator/metrics/**` | Admin | Micrometer metrics including `store.checkout.*`, `store.cache.*`, and `store.admin.audit.events`. |
 
 ## Standard Error Response
 
 ```json
 {
-  "timestamp": "2026-12-07T15:00:00Z",
+  "timestamp": "2026-12-21T00:00:00Z",
   "status": 400,
   "error": "Bad Request",
   "message": "Validation failed",
   "path": "/api/v1/auth/register",
+  "correlationId": "4e1c2f7a-8b90-4c11-9d22-3b6a7c8d9e0f",
   "fieldErrors": {
     "email": "Invalid email format"
   }
