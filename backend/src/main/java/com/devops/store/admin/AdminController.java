@@ -67,6 +67,15 @@ public class AdminController {
         return ResponseEntity.ok(catalogService.updateStock(id, request.stockQuantity()));
     }
 
+    @PatchMapping("/products/{id}/featured")
+    @Operation(summary = "Toggle product featured flag")
+    public ResponseEntity<CatalogDtos.ProductResponse> updateFeatured(
+            @PathVariable Long id,
+            @Valid @RequestBody CatalogDtos.FeaturedUpdateRequest request
+    ) {
+        return ResponseEntity.ok(catalogService.updateFeatured(id, request.featured()));
+    }
+
     @GetMapping("/orders")
     @Operation(summary = "List all customer orders")
     public ResponseEntity<List<OrderDtos.OrderResponse>> listAllOrders() {

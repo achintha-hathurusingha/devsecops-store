@@ -16,6 +16,7 @@ import com.devops.store.catalog.CatalogController;
 import com.devops.store.catalog.CatalogDtos;
 import com.devops.store.catalog.CatalogService;
 import com.devops.store.common.GlobalExceptionHandler;
+import com.devops.store.common.PagedResponse;
 import com.devops.store.order.OrderController;
 import com.devops.store.order.OrderDtos;
 import com.devops.store.order.OrderService;
@@ -92,11 +93,15 @@ class ControllersUnitTest {
         MockMvc mockMvc = mvc(new CatalogController(catalogService));
         var cat = new CatalogDtos.CategoryResponse(1L, "Cloud Hardware", "cloud-hardware", "Desc");
         var prod = new CatalogDtos.ProductResponse(
-                10L, "HW-1", "Node", "Desc", new BigDecimal("499.00"), 10, null, true, 1L, "Cloud Hardware", "cloud-hardware"
+                10L, "HW-1", "Node", "Desc", new BigDecimal("499.00"), 10, null, true, true, false, 1L, "Cloud Hardware", "cloud-hardware"
         );
+        var paged = new PagedResponse<>(List.of(prod), 0, 8, 1L, 1, false, false, "featured");
 
         when(catalogService.listCategories()).thenReturn(List.of(cat));
-        when(catalogService.searchProducts("cloud-hardware", "node", null, null)).thenReturn(List.of(prod));
+        when(catalogService.searchProducts("cloud-hardware", "node", null, null, null, null, null))
+                .thenReturn(List.of(prod));
+        when(catalogService.searchProductsPaged("cloud-hardware", "node", null, null, true, true, "price_asc", 0, 8))
+                .thenReturn(paged);
         when(catalogService.getProduct(10L)).thenReturn(prod);
 
         mockMvc.perform(get("/api/v1/categories"))
@@ -106,6 +111,18 @@ class ControllersUnitTest {
         mockMvc.perform(get("/api/v1/products").param("category", "cloud-hardware").param("q", "node"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].sku").value("HW-1"));
+
+        mockMvc.perform(get("/api/v1/products/search")
+                        .param("category", "cloud-hardware")
+                        .param("q", "node")
+                        .param("featured", "true")
+                        .param("inStock", "true")
+                        .param("sort", "price_asc")
+                        .param("page", "0")
+                        .param("size", "8"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].sku").value("HW-1"))
+                .andExpect(jsonPath("$.totalElements").value(1));
 
         mockMvc.perform(get("/api/v1/products/10"))
                 .andExpect(status().isOk())
@@ -149,7 +166,7 @@ class ControllersUnitTest {
                 Instant.now(), Instant.now(), List.of()
         );
         var prod = new CatalogDtos.ProductResponse(
-                10L, "HW-1", "Node", "Desc", new BigDecimal("499.00"), 15, null, true, 1L, "Cloud Hardware", "cloud-hardware"
+                10L, "HW-1", "Node", "Desc", new BigDecimal("499.00"), 15, null, true, true, false, 1L, "Cloud Hardware", "cloud-hardware"
         );
 
         when(orderService.checkout(eq("cust@devopsstore.local"), any())).thenReturn(order);
@@ -161,6 +178,7 @@ class ControllersUnitTest {
         when(catalogService.createProduct(any())).thenReturn(prod);
         when(catalogService.updateProduct(eq(10L), any())).thenReturn(prod);
         when(catalogService.updateStock(10L, 25)).thenReturn(prod);
+        when(catalogService.updateFeatured(10L, true)).thenReturn(prod);
 
         orderMvc.perform(post("/api/v1/orders/checkout").principal(principal)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -184,6 +202,11 @@ class ControllersUnitTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"stockQuantity\":25}"))
                 .andExpect(status().isOk());
+        adminMvc.perform(patch("/api/v1/admin/products/10/featured")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"featured\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.featured").value(true));
         adminMvc.perform(get("/api/v1/admin/orders")).andExpect(status().isOk());
         adminMvc.perform(patch("/api/v1/admin/orders/1/status")
                         .contentType(MediaType.APPLICATION_JSON)

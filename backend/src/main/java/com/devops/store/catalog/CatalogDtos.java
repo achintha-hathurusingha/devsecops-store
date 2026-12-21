@@ -10,6 +10,8 @@ import jakarta.validation.constraints.Size;
 
 public final class CatalogDtos {
 
+    public static final int DEFAULT_LOW_STOCK_THRESHOLD = 5;
+
     private CatalogDtos() {}
 
     public record CategoryResponse(
@@ -32,11 +34,18 @@ public final class CatalogDtos {
             int stockQuantity,
             String imageUrl,
             boolean active,
+            boolean featured,
+            boolean lowStock,
             Long categoryId,
             String categoryName,
             String categorySlug
     ) {
         public static ProductResponse from(Product p) {
+            return from(p, DEFAULT_LOW_STOCK_THRESHOLD);
+        }
+
+        public static ProductResponse from(Product p, int lowStockThreshold) {
+            boolean lowStock = p.getStockQuantity() > 0 && p.getStockQuantity() <= lowStockThreshold;
             return new ProductResponse(
                     p.getId(),
                     p.getSku(),
@@ -46,6 +55,8 @@ public final class CatalogDtos {
                     p.getStockQuantity(),
                     p.getImageUrl(),
                     p.isActive(),
+                    p.isFeatured(),
+                    lowStock,
                     p.getCategory().getId(),
                     p.getCategory().getName(),
                     p.getCategory().getSlug()
@@ -61,10 +72,28 @@ public final class CatalogDtos {
             @Min(0) int stockQuantity,
             @Size(max = 500) String imageUrl,
             boolean active,
-            @NotNull Long categoryId
-    ) {}
+            @NotNull Long categoryId,
+            Boolean featured
+    ) {
+        public ProductUpsertRequest(
+                String sku,
+                String name,
+                String description,
+                BigDecimal price,
+                int stockQuantity,
+                String imageUrl,
+                boolean active,
+                Long categoryId
+        ) {
+            this(sku, name, description, price, stockQuantity, imageUrl, active, categoryId, null);
+        }
+    }
 
     public record StockUpdateRequest(
             @Min(0) int stockQuantity
+    ) {}
+
+    public record FeaturedUpdateRequest(
+            @NotNull Boolean featured
     ) {}
 }
