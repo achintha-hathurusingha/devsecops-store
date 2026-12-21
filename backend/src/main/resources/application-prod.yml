@@ -1,0 +1,30 @@
+# Production profile (AWS ECS Fargate behind controlled ALB public subnets)
+# Override TRUSTED_PROXY_REGEX with exact ALB subnet IP patterns (never broad RFC-1918 ranges).
+server:
+  forward-headers-strategy: ${FORWARD_HEADERS_STRATEGY:native}
+  tomcat:
+    remoteip:
+      internal-proxies: ${TRUSTED_PROXY_REGEX:10\.20\.1\.\d+|10\.20\.2\.\d+}
+
+spring:
+  data:
+    redis:
+      ssl:
+        enabled: ${REDIS_SSL_ENABLED:true}
+
+app:
+  seed:
+    enabled: false
+  release:
+    environment: prod
+
+management:
+  endpoint:
+    health:
+      show-details: never
+
+springdoc:
+  api-docs:
+    enabled: ${SPRINGDOC_ENABLED:false}
+  swagger-ui:
+    enabled: ${SPRINGDOC_ENABLED:false}

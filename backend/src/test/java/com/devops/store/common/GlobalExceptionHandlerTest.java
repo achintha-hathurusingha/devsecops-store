@@ -31,6 +31,9 @@ class GlobalExceptionHandlerTest {
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(handler.handleAccessDenied(new AccessDeniedException("denied"), req).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(handler.handleConcurrencyConflict(
+                new org.springframework.dao.CannotAcquireLockException("deadlock"), req).getStatusCode())
+                .isEqualTo(HttpStatus.CONFLICT);
         assertThat(handler.handleUnexpected(new RuntimeException("boom"), req).getStatusCode())
                 .isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
     }
