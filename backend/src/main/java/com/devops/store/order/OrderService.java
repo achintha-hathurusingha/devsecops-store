@@ -13,6 +13,7 @@ import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import com.devops.store.admin.AdminAuditService;
 import com.devops.store.auth.User;
 import com.devops.store.auth.UserRepository;
 import com.devops.store.cart.CartItem;
@@ -58,6 +59,7 @@ public class OrderService {
     private final TransactionTemplate requiresNewTx;
     private final CacheManager cacheManager;
     private final MeterRegistry meterRegistry;
+    private final AdminAuditService adminAuditService;
     private final int maxRetryAttempts;
     private final long initialBackoffMs;
     private final long maxBackoffMs;
@@ -75,6 +77,7 @@ public class OrderService {
             PlatformTransactionManager transactionManager,
             @Autowired(required = false) CacheManager cacheManager,
             @Autowired(required = false) MeterRegistry meterRegistry,
+            @Autowired(required = false) AdminAuditService adminAuditService,
             @Value("${app.checkout.retry.max-attempts:3}") int maxRetryAttempts,
             @Value("${app.checkout.retry.initial-backoff-ms:50}") long initialBackoffMs,
             @Value("${app.checkout.retry.max-backoff-ms:500}") long maxBackoffMs,
@@ -92,12 +95,35 @@ public class OrderService {
         this.requiresNewTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.cacheManager = cacheManager;
         this.meterRegistry = meterRegistry;
+        this.adminAuditService = adminAuditService;
         this.maxRetryAttempts = Math.max(1, maxRetryAttempts);
         this.initialBackoffMs = Math.max(0L, initialBackoffMs);
         this.maxBackoffMs = Math.max(this.initialBackoffMs, maxBackoffMs);
         this.idempotencyTtlHours = Math.max(1L, idempotencyTtlHours);
         this.inProgressWaitAttempts = Math.max(1, inProgressWaitAttempts);
         this.inProgressWaitMs = Math.max(0L, inProgressWaitMs);
+    }
+
+    public OrderService(
+            OrderRepository orderRepository,
+            CartItemRepository cartItemRepository,
+            ProductRepository productRepository,
+            UserRepository userRepository,
+            CheckoutIdempotencyRepository idempotencyRepository,
+            PlatformTransactionManager transactionManager,
+            CacheManager cacheManager,
+            MeterRegistry meterRegistry,
+            int maxRetryAttempts,
+            long initialBackoffMs,
+            long maxBackoffMs,
+            long idempotencyTtlHours,
+            int inProgressWaitAttempts,
+            long inProgressWaitMs
+    ) {
+        this(orderRepository, cartItemRepository, productRepository, userRepository,
+                idempotencyRepository, transactionManager, cacheManager, meterRegistry, null,
+                maxRetryAttempts, initialBackoffMs, maxBackoffMs, idempotencyTtlHours,
+                inProgressWaitAttempts, inProgressWaitMs);
     }
 
     public OrderDtos.OrderResponse checkout(String userEmail, OrderDtos.CheckoutRequest request) {
@@ -437,11 +463,16 @@ public class OrderService {
     public OrderDtos.OrderResponse updateStatus(Long orderId, OrderDtos.UpdateStatusRequest request) {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found: " + orderId));
+        OrderStatus previous = order.getStatus();
         order.setStatus(request.status());
         if (request.trackingNumber() != null && !request.trackingNumber().isBlank()) {
             order.setTrackingNumber(request.trackingNumber().trim());
         }
         Order updated = orderRepository.save(order);
+        if (adminAuditService != null) {
+            adminAuditService.record("ORDER_STATUS_UPDATED", "ORDER", updated.getId(),
+                    "orderNumber=" + updated.getOrderNumber() + " status=" + previous + "->" + updated.getStatus());
+        }
         log.info("Updated order id={} status={}", updated.getId(), updated.getStatus());
         return OrderDtos.OrderResponse.from(updated);
     }

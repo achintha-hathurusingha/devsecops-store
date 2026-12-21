@@ -4,7 +4,9 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
+import com.devops.store.admin.AdminAuditService;
 import com.devops.store.admin.AdminController;
+import com.devops.store.admin.AdminDtos;
 import com.devops.store.auth.AuthController;
 import com.devops.store.auth.AuthDtos;
 import com.devops.store.auth.AuthService;
@@ -54,6 +56,8 @@ class ControllersUnitTest {
     private CartService cartService;
     @Mock
     private OrderService orderService;
+    @Mock
+    private AdminAuditService adminAuditService;
 
     private MockMvc mvc(Object controller) {
         return MockMvcBuilders.standaloneSetup(controller)
@@ -158,7 +162,7 @@ class ControllersUnitTest {
     @Test
     void orderAndAdminControllerEndpoints() throws Exception {
         MockMvc orderMvc = mvc(new OrderController(orderService));
-        MockMvc adminMvc = mvc(new AdminController(catalogService, orderService));
+        MockMvc adminMvc = mvc(new AdminController(catalogService, orderService, adminAuditService));
         var principal = new UsernamePasswordAuthenticationToken("cust@devopsstore.local", null);
 
         var order = new OrderDtos.OrderResponse(
@@ -225,5 +229,14 @@ class ControllersUnitTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"status\":\"SHIPPED\",\"trackingNumber\":\"TRK-999\"}"))
                 .andExpect(status().isOk());
+
+        var auditItem = new AdminDtos.AuditLogResponse(
+                1L, "admin@devopsstore.local", "PRODUCT_CREATED", "PRODUCT", 10L, "corr-1", "sku=HW-1", Instant.now()
+        );
+        when(adminAuditService.listAuditLogs(null, null, 0, 20))
+                .thenReturn(new PagedResponse<>(List.of(auditItem), 0, 20, 1L, 1, false, false, "created_at_desc"));
+        adminMvc.perform(get("/api/v1/admin/audit-logs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].action").value("PRODUCT_CREATED"));
     }
 }

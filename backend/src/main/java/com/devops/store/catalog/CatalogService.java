@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Locale;
 
+import com.devops.store.admin.AdminAuditService;
 import com.devops.store.common.BadRequestException;
 import com.devops.store.common.ConflictException;
 import com.devops.store.common.PagedResponse;
@@ -31,6 +32,7 @@ public class CatalogService {
     private final CategoryRepository categoryRepository;
     private final ProductRepository productRepository;
     private final CacheRecoveryCoordinator cacheRecoveryCoordinator;
+    private final AdminAuditService adminAuditService;
     private final int lowStockThreshold;
 
     @Autowired
@@ -38,16 +40,27 @@ public class CatalogService {
             CategoryRepository categoryRepository,
             ProductRepository productRepository,
             @Autowired(required = false) CacheRecoveryCoordinator cacheRecoveryCoordinator,
+            @Autowired(required = false) AdminAuditService adminAuditService,
             @Value("${app.catalog.low-stock-threshold:5}") int lowStockThreshold
     ) {
         this.categoryRepository = categoryRepository;
         this.productRepository = productRepository;
         this.cacheRecoveryCoordinator = cacheRecoveryCoordinator;
+        this.adminAuditService = adminAuditService;
         this.lowStockThreshold = lowStockThreshold;
     }
 
+    public CatalogService(
+            CategoryRepository categoryRepository,
+            ProductRepository productRepository,
+            CacheRecoveryCoordinator cacheRecoveryCoordinator,
+            int lowStockThreshold
+    ) {
+        this(categoryRepository, productRepository, cacheRecoveryCoordinator, null, lowStockThreshold);
+    }
+
     public CatalogService(CategoryRepository categoryRepository, ProductRepository productRepository) {
-        this(categoryRepository, productRepository, null, CatalogDtos.DEFAULT_LOW_STOCK_THRESHOLD);
+        this(categoryRepository, productRepository, null, null, CatalogDtos.DEFAULT_LOW_STOCK_THRESHOLD);
     }
 
     @Cacheable(value = "categories", key = "'all'")
@@ -145,7 +158,11 @@ public class CatalogService {
         Product product = new Product();
         applyFields(product, request, category);
         product.setFeatured(Boolean.TRUE.equals(request.featured()));
-        return toResponse(productRepository.save(product));
+        Product saved = productRepository.save(product);
+        recordAudit("PRODUCT_CREATED", saved.getId(),
+                "sku=" + saved.getSku() + " active=" + saved.isActive()
+                        + " featured=" + saved.isFeatured() + " stock=" + saved.getStockQuantity());
+        return toResponse(saved);
     }
 
     @Transactional
@@ -164,7 +181,11 @@ public class CatalogService {
         if (request.featured() != null) {
             product.setFeatured(request.featured());
         }
-        return toResponse(productRepository.save(product));
+        Product saved = productRepository.save(product);
+        recordAudit("PRODUCT_UPDATED", saved.getId(),
+                "sku=" + saved.getSku() + " active=" + saved.isActive()
+                        + " featured=" + saved.isFeatured() + " stock=" + saved.getStockQuantity());
+        return toResponse(saved);
     }
 
     @Transactional
@@ -172,8 +193,12 @@ public class CatalogService {
     public CatalogDtos.ProductResponse updateStock(Long id, int stockQuantity) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found: " + id));
+        int previous = product.getStockQuantity();
         product.setStockQuantity(stockQuantity);
-        return toResponse(productRepository.save(product));
+        Product saved = productRepository.save(product);
+        recordAudit("PRODUCT_STOCK_UPDATED", saved.getId(),
+                "sku=" + saved.getSku() + " stock=" + previous + "->" + stockQuantity);
+        return toResponse(saved);
     }
 
     @Transactional
@@ -181,8 +206,18 @@ public class CatalogService {
     public CatalogDtos.ProductResponse updateFeatured(Long id, boolean featured) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found: " + id));
+        boolean previous = product.isFeatured();
         product.setFeatured(featured);
-        return toResponse(productRepository.save(product));
+        Product saved = productRepository.save(product);
+        recordAudit("PRODUCT_FEATURED_TOGGLED", saved.getId(),
+                "sku=" + saved.getSku() + " featured=" + previous + "->" + featured);
+        return toResponse(saved);
+    }
+
+    private void recordAudit(String action, Long productId, String details) {
+        if (adminAuditService != null) {
+            adminAuditService.record(action, "PRODUCT", productId, details);
+        }
     }
 
     static String normalizeSortKey(String sortParam) {

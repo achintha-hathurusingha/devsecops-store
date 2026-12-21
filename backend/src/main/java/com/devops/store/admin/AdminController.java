@@ -4,11 +4,13 @@ import java.util.List;
 
 import com.devops.store.catalog.CatalogDtos;
 import com.devops.store.catalog.CatalogService;
+import com.devops.store.common.PagedResponse;
 import com.devops.store.order.OrderDtos;
 import com.devops.store.order.OrderService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -19,20 +21,32 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/admin")
 @PreAuthorize("hasRole('ADMIN')")
-@Tag(name = "Admin", description = "Administrator inventory and order management")
+@Tag(name = "Admin", description = "Administrator inventory, order, and audit log management")
 public class AdminController {
 
     private final CatalogService catalogService;
     private final OrderService orderService;
+    private final AdminAuditService adminAuditService;
 
-    public AdminController(CatalogService catalogService, OrderService orderService) {
+    @Autowired
+    public AdminController(
+            CatalogService catalogService,
+            OrderService orderService,
+            AdminAuditService adminAuditService
+    ) {
         this.catalogService = catalogService;
         this.orderService = orderService;
+        this.adminAuditService = adminAuditService;
+    }
+
+    public AdminController(CatalogService catalogService, OrderService orderService) {
+        this(catalogService, orderService, null);
     }
 
     @GetMapping("/products")
@@ -89,5 +103,16 @@ public class AdminController {
             @Valid @RequestBody OrderDtos.UpdateStatusRequest request
     ) {
         return ResponseEntity.ok(orderService.updateStatus(id, request));
+    }
+
+    @GetMapping("/audit-logs")
+    @Operation(summary = "List paginated admin mutation audit logs")
+    public ResponseEntity<PagedResponse<AdminDtos.AuditLogResponse>> listAuditLogs(
+            @RequestParam(required = false) String action,
+            @RequestParam(required = false) String entityType,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size
+    ) {
+        return ResponseEntity.ok(adminAuditService.listAuditLogs(action, entityType, page, size));
     }
 }
