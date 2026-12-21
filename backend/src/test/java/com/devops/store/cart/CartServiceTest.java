@@ -73,6 +73,25 @@ class CartServiceTest {
         assertThat(response.totalItems()).isEqualTo(2);
         assertThat(response.subtotal()).isEqualByComparingTo("110.00");
         assertThat(response.items()).hasSize(1);
+        assertThat(response.cartSignature()).hasSize(64);
+    }
+
+    @Test
+    void computeCartSignatureIsDeterministicAcrossOrderingAndEmptyForEmptyCart() {
+        Product second = new Product();
+        ReflectionTestUtils.setField(second, "id", 20L);
+        second.setPrice(new BigDecimal("10.00"));
+        CartItem secondItem = new CartItem();
+        secondItem.setUser(user);
+        secondItem.setProduct(second);
+        secondItem.setQuantity(1);
+
+        String sigA = CartService.computeCartSignature(List.of(cartItem, secondItem));
+        String sigB = CartService.computeCartSignature(List.of(secondItem, cartItem));
+
+        assertThat(sigA).isEqualTo(sigB).hasSize(64);
+        assertThat(CartService.computeCartSignature(List.of())).isEmpty();
+        assertThat(CartService.computeCartSignature(null)).isEmpty();
     }
 
     @Test

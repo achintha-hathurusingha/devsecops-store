@@ -12,13 +12,17 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/orders")
-@Tag(name = "Orders", description = "Checkout, order history, and order tracking")
+@Tag(name = "Orders", description = "Checkout, idempotency, order history, and order tracking")
 public class OrderController {
+
+    public static final String IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
+    public static final String IDEMPOTENCY_REPLAYED_HEADER = "Idempotency-Replayed";
 
     private final OrderService orderService;
 
@@ -27,12 +31,19 @@ public class OrderController {
     }
 
     @PostMapping("/checkout")
-    @Operation(summary = "Convert current shopping cart into a paid order")
+    @Operation(summary = "Convert current shopping cart into a paid order (supports optional Idempotency-Key)")
     public ResponseEntity<OrderDtos.OrderResponse> checkout(
             Authentication auth,
+            @RequestHeader(value = IDEMPOTENCY_KEY_HEADER, required = false) String idempotencyKey,
             @Valid @RequestBody OrderDtos.CheckoutRequest request
     ) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(orderService.checkout(auth.getName(), request));
+        CheckoutResult result = orderService.checkout(auth.getName(), request, idempotencyKey);
+        if (result.replayed()) {
+            return ResponseEntity.ok()
+                    .header(IDEMPOTENCY_REPLAYED_HEADER, "true")
+                    .body(result.order());
+        }
+        return ResponseEntity.status(HttpStatus.CREATED).body(result.order());
     }
 
     @GetMapping

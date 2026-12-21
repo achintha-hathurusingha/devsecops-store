@@ -17,6 +17,7 @@ import com.devops.store.catalog.CatalogDtos;
 import com.devops.store.catalog.CatalogService;
 import com.devops.store.common.GlobalExceptionHandler;
 import com.devops.store.common.PagedResponse;
+import com.devops.store.order.CheckoutResult;
 import com.devops.store.order.OrderController;
 import com.devops.store.order.OrderDtos;
 import com.devops.store.order.OrderService;
@@ -169,7 +170,10 @@ class ControllersUnitTest {
                 10L, "HW-1", "Node", "Desc", new BigDecimal("499.00"), 15, null, true, true, false, 1L, "Cloud Hardware", "cloud-hardware"
         );
 
-        when(orderService.checkout(eq("cust@devopsstore.local"), any())).thenReturn(order);
+        when(orderService.checkout(eq("cust@devopsstore.local"), any(), eq("key-1")))
+                .thenReturn(new CheckoutResult(order, false));
+        when(orderService.checkout(eq("cust@devopsstore.local"), any(), eq("key-replay")))
+                .thenReturn(new CheckoutResult(order, true));
         when(orderService.listMyOrders("cust@devopsstore.local")).thenReturn(List.of(order));
         when(orderService.trackOrder("cust@devopsstore.local", "ORD-AABBCCDD")).thenReturn(order);
         when(orderService.listAllOrders()).thenReturn(List.of(order));
@@ -181,10 +185,19 @@ class ControllersUnitTest {
         when(catalogService.updateFeatured(10L, true)).thenReturn(prod);
 
         orderMvc.perform(post("/api/v1/orders/checkout").principal(principal)
+                        .header("Idempotency-Key", "key-1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"shippingAddress\":\"123 Cloud Lane\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.orderNumber").value("ORD-AABBCCDD"));
+
+        orderMvc.perform(post("/api/v1/orders/checkout").principal(principal)
+                        .header("Idempotency-Key", "key-replay")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"shippingAddress\":\"123 Cloud Lane\"}"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .header().string("Idempotency-Replayed", "true"));
 
         orderMvc.perform(get("/api/v1/orders").principal(principal)).andExpect(status().isOk());
         orderMvc.perform(get("/api/v1/orders/track/ORD-AABBCCDD").principal(principal)).andExpect(status().isOk());
