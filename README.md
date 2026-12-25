@@ -1,6 +1,6 @@
-# Modern DevOps Store
+# DevSecOps Store
 
-A full-stack e-commerce platform built for hands-on DevSecOps engineering (CI/CD, SAST/DAST, container security, IaC, and cloud deployment). Evolved from the original Java Login App on the `feature/modern-store` branch while preserving `main` and its existing GitLab CI pipeline intact.
+A full-stack e-commerce platform built for hands-on DevSecOps engineering (CI/CD, SAST, secret detection, and dependency and container scanning). Evolved from the original Java Login App on the `feature/modern-store` branch while preserving `main` and its existing GitLab CI pipeline intact.
 
 ## Technology Stack
 
