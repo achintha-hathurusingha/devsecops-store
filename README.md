@@ -9,6 +9,23 @@ A full-stack e-commerce platform built for hands-on DevSecOps engineering (CI/CD
 - **Data & Caching**: MySQL 8.4 (Flyway migrations + seed data), Redis 7.4 (product & category caching)
 - **Testing**: JUnit 5, Mockito, JaCoCo, Testcontainers (MySQL), Vitest, React Testing Library, Playwright
 
+## CI/CD pipeline (GitLab, 8 stages)
+
+| Stage | What it does |
+|---|---|
+| build | Compiles the backend and frontend |
+| integration | Runs the backend integration tests |
+| analyze | SonarQube analysis, waits for the quality gate |
+| security | Dependency scans and secret detection |
+| package | Builds OCI images with rootless BuildKit |
+| image-security | Scans images and creates CycloneDX SBOMs |
+| runtime-test | Starts the stack and checks that the services connect |
+| release | Checks image digests, SBOMs and scan reports; does not rebuild or publish |
+
+High or critical findings in the application code or its images stop the pipeline.
+
+> **Next:** deployment to AWS with Terraform is in progress. There is no deployment stage yet.
+
 ## Documentation
 
 - [Architecture Guide](docs/ARCHITECTURE.md)
