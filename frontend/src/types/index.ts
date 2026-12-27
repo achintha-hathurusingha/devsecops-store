@@ -182,6 +182,8 @@ export const ITEM_CONDITIONS = ['LIKE_NEW', 'GOOD', 'FAIR', 'FOR_PARTS'] as cons
 
 export type ItemCondition = (typeof ITEM_CONDITIONS)[number];
 
+export const MAX_LISTING_PHOTOS = 5;
+
 export type ListingStatus = 'ACTIVE' | 'PAUSED';
 
 export interface ListingPayload {
@@ -202,6 +204,8 @@ export interface ListingPayload {
 export interface MyListing extends ListingPayload {
   id: number;
   status: ListingStatus;
+  /** In display order. The first photo is the cover. */
+  photoIds: number[];
   createdAt: string;
   updatedAt: string;
 }
@@ -211,6 +215,7 @@ export interface PublicListing extends Omit<ListingPayload, 'imei'> {
   id: number;
   sellerName: string;
   sellerDistrict: District;
+  photoIds: number[];
   createdAt: string;
 }
 

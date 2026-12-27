@@ -1,5 +1,8 @@
 package com.devops.store;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -10,6 +13,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+
+import javax.imageio.ImageIO;
 
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -22,6 +27,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
@@ -31,9 +37,12 @@ import tools.jackson.databind.ObjectMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -299,6 +308,58 @@ class MarketplaceFlowIT extends MySqlIntegrationTest {
     }
 
     @Test
+    void photosBelongToTheListingAndDisappearWithIt() throws Exception {
+        String owner = approvedSeller("photos");
+        String other = approvedSeller("photothief");
+        long id = json(call(post("/api/v1/seller/listings"), owner, phone("With photos", uniqueImei(), "80000"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.photoIds").isEmpty())).get("id").asLong();
+        String mine = "/api/v1/seller/listings/" + id;
+
+        // Six uploads at the same moment fill the five places exactly.
+        List<Callable<Integer>> uploads = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            uploads.add(() -> uploadPhoto(id, owner, photo()).andReturn().getResponse().getStatus());
+        }
+        assertThat(runSimultaneously(uploads)).containsExactlyInAnyOrder(201, 201, 201, 201, 201, 409);
+        JsonNode photoIds = json(mockMvc.perform(get("/api/v1/listings/" + id))
+                .andExpect(jsonPath("$.photoIds.length()").value(5))).get("photoIds");
+        long cover = photoIds.get(0).asLong();
+        call(get(mine), owner, null).andExpect(jsonPath("$.photoIds[0]").value(cover));
+        call(get("/api/v1/seller/listings"), owner, null)
+                .andExpect(jsonPath("$.items[0].photoIds.length()").value(5));
+
+        String publicPhoto = "/api/v1/listings/" + id + "/photos/" + cover;
+        MvcResult shown = mockMvc.perform(get(publicPhoto))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "image/jpeg"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andReturn();
+        assertThat(ImageIO.read(new ByteArrayInputStream(shown.getResponse().getContentAsByteArray())).getWidth())
+                .isEqualTo(40);
+
+        // Nobody else can add, see through the owner's address, or delete, even with a listing of their own.
+        long othersListing = json(call(post("/api/v1/seller/listings"), other,
+                phone("Other phone", uniqueImei(), "1000")).andExpect(status().isCreated())).get("id").asLong();
+        uploadPhoto(id, other, photo()).andExpect(status().isNotFound());
+        call(get(mine + "/photos/" + cover), other, null).andExpect(status().isNotFound());
+        call(delete(mine + "/photos/" + cover), other, null).andExpect(status().isNotFound());
+        call(delete("/api/v1/seller/listings/" + othersListing + "/photos/" + cover), other, null)
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/listings/" + othersListing + "/photos/" + cover)).andExpect(status().isNotFound());
+        call(delete(mine + "/photos/" + cover), register(uniqueEmail("buyer")), null).andExpect(status().isForbidden());
+
+        call(delete(mine + "/photos/" + cover), owner, null).andExpect(jsonPath("$.photoIds.length()").value(4));
+        mockMvc.perform(get(publicPhoto)).andExpect(status().isNotFound());
+        uploadPhoto(id, owner, "<svg onload=alert(1)>".getBytes()).andExpect(status().isBadRequest());
+
+        long remaining = photoIds.get(1).asLong();
+        call(post(mine + "/pause"), owner, null).andExpect(jsonPath("$.photoIds.length()").value(4));
+        mockMvc.perform(get("/api/v1/listings/" + id + "/photos/" + remaining)).andExpect(status().isNotFound());
+        call(get(mine + "/photos/" + remaining), owner, null).andExpect(status().isOk());
+    }
+
+    @Test
     void badSearchValuesAreRejectedWithoutInternalDetails() throws Exception {
         for (String[] bad : List.of(
                 new String[] {"deviceType", "TABLET"}, new String[] {"minPrice", "cheap"},
@@ -363,6 +424,18 @@ class MarketplaceFlowIT extends MySqlIntegrationTest {
 
     private String sellerStatus(long id) {
         return jdbcTemplate.queryForObject("SELECT status FROM seller_profiles WHERE id = ?", String.class, id);
+    }
+
+    private ResultActions uploadPhoto(long listingId, String token, byte[] content) throws Exception {
+        return mockMvc.perform(multipart("/api/v1/seller/listings/" + listingId + "/photos")
+                .file(new MockMultipartFile("file", "photo.png", "image/png", content))
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token));
+    }
+
+    private byte[] photo() throws Exception {
+        ByteArrayOutputStream png = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(40, 30, BufferedImage.TYPE_INT_ARGB), "png", png);
+        return png.toByteArray();
     }
 
     private int countFound(String text, String... filters) throws Exception {

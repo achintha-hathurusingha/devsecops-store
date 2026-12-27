@@ -20,6 +20,7 @@ const phoneListing: MyListing = {
   imei: '123456789012345',
   priceLkr: 195000,
   status: 'ACTIVE',
+  photoIds: [],
   createdAt: '2026-12-28T10:00:00Z',
   updatedAt: '2026-12-28T10:00:00Z',
 };
@@ -37,6 +38,7 @@ const laptopListing: MyListing = {
   imei: null,
   priceLkr: 240000,
   status: 'PAUSED',
+  photoIds: [],
   createdAt: '2026-12-28T11:00:00Z',
   updatedAt: '2026-12-28T11:00:00Z',
 };

@@ -2,6 +2,7 @@ package com.devops.store.listing;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 
 import com.devops.store.seller.District;
 import jakarta.validation.constraints.DecimalMax;
@@ -85,10 +86,11 @@ public final class ListingDtos {
             String imei,
             BigDecimal priceLkr,
             ListingStatus status,
+            List<Long> photoIds,
             Instant createdAt,
             Instant updatedAt
     ) {
-        public static OwnerListingResponse from(Listing listing) {
+        public static OwnerListingResponse from(Listing listing, List<Long> photoIds) {
             return new OwnerListingResponse(
                     listing.getId(),
                     listing.getDeviceType(),
@@ -102,6 +104,7 @@ public final class ListingDtos {
                     listing.getImei(),
                     listing.getPriceLkr(),
                     listing.getStatus(),
+                    photoIds,
                     listing.getCreatedAt(),
                     listing.getUpdatedAt()
             );
@@ -151,9 +154,10 @@ public final class ListingDtos {
             BigDecimal priceLkr,
             String sellerName,
             District sellerDistrict,
+            List<Long> photoIds,
             Instant createdAt
     ) {
-        public static PublicListingResponse from(Listing listing) {
+        public static PublicListingResponse from(Listing listing, List<Long> photoIds) {
             return new PublicListingResponse(
                     listing.getId(),
                     listing.getDeviceType(),
@@ -167,6 +171,7 @@ public final class ListingDtos {
                     listing.getPriceLkr(),
                     listing.getSeller().getDisplayName(),
                     listing.getSeller().getDistrict(),
+                    photoIds,
                     listing.getCreatedAt()
             );
         }

@@ -129,4 +129,38 @@ describe('api client', () => {
       new ApiError(502, 'Request failed with status 502'),
     );
   });
+
+  it('uploads a listing photo as FormData without Content-Type and with Authorization', async () => {
+    const updated = { id: 5, photoIds: [9] };
+    const fetchSpy = mockFetch(200, updated);
+    const photo = new Blob(['jpeg-bytes'], { type: 'image/jpeg' });
+
+    const res = await api.uploadListingPhoto('tok-1', 5, photo);
+
+    expect(res).toEqual(updated);
+    const [url, init] = fetchSpy.mock.calls[0];
+    expect(url).toBe('/api/v1/seller/listings/5/photos');
+    expect(init?.method).toBe('POST');
+    expect(init?.body).toBeInstanceOf(FormData);
+    expect((init?.body as FormData).get('file')).toBeTruthy();
+    const headers = init?.headers as Headers;
+    expect(headers.get('Authorization')).toBe('Bearer tok-1');
+    expect(headers.has('Content-Type')).toBe(false);
+  });
+
+  it('downloads a seller listing photo as a Blob with Authorization', async () => {
+    const blob = new Blob(['photo-bytes'], { type: 'image/jpeg' });
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      status: 200,
+      blob: async () => blob,
+    } as Response);
+
+    const res = await api.getMyListingPhoto('tok-1', 5, 9);
+
+    expect(res).toBe(blob);
+    const [url, init] = fetchSpy.mock.calls[0];
+    expect(url).toBe('/api/v1/seller/listings/5/photos/9');
+    expect((init?.headers as Headers).get('Authorization')).toBe('Bearer tok-1');
+  });
 });

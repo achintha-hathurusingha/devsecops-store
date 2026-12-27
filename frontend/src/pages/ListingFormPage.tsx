@@ -1,22 +1,31 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Store } from 'lucide-react';
 import { ApiError, api } from '../api/client';
+import { PhotoManager } from '../components/PhotoManager';
 import { useAuth } from '../context/AuthContext';
-import { ITEM_CONDITIONS, type DeviceType, type ItemCondition, type ListingPayload } from '../types';
+import { ITEM_CONDITIONS, type DeviceType, type ItemCondition, type ListingPayload, type MyListing } from '../types';
 import { humanize } from '../utils/format';
 
 const fieldClass =
   'w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100';
 const labelClass = 'mb-1 block text-xs font-semibold text-slate-700';
 
+/** Starts afresh for each listing, so going back to "New listing" never shows the previous one's details. */
 export function ListingFormPage() {
   const { id } = useParams<{ id?: string }>();
+  return <ListingForm key={id ?? 'new'} id={id} />;
+}
+
+function ListingForm({ id }: Readonly<{ id?: string }>) {
   const isEdit = Boolean(id);
   const listingId = Number(id);
+  const location = useLocation();
   const navigate = useNavigate();
   const { token, loading: authLoading } = useAuth();
+  const justCreated = isEdit && Boolean((location.state as { created?: boolean } | null)?.created);
 
+  const [listing, setListing] = useState<MyListing | null>(null);
   const [loadingListing, setLoadingListing] = useState(isEdit);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -43,6 +52,7 @@ export function ListingFormPage() {
       .getMyListing(token, listingId)
       .then((loaded) => {
         if (!active) return;
+        setListing(loaded);
         setDeviceType(loaded.deviceType);
         setTitle(loaded.title);
         setBrand(loaded.brand);
@@ -86,7 +96,7 @@ export function ListingFormPage() {
     );
   }
 
-  if (isEdit && loadingListing) {
+  if (isEdit && (loadingListing || (!listing && !loadError))) {
     return <p className="p-10 text-center text-sm text-slate-500">Loading...</p>;
   }
 
@@ -119,10 +129,11 @@ export function ListingFormPage() {
     try {
       if (isEdit) {
         await api.updateListing(token, listingId, payload);
+        navigate('/sell/listings');
       } else {
-        await api.createListing(token, payload);
+        const created = await api.createListing(token, payload);
+        navigate(`/sell/listings/${created.id}/edit`, { state: { created: true } });
       }
-      navigate('/sell/listings');
     } catch (err) {
       const details = err instanceof ApiError && err.fieldErrors && Object.values(err.fieldErrors).join('. ');
       setError(details || (err instanceof Error ? err.message : 'Unable to save listing'));
@@ -131,7 +142,15 @@ export function ListingFormPage() {
   };
 
   return (
-    <div className="mx-auto max-w-xl px-4 py-10">
+    <div className="mx-auto max-w-xl space-y-6 px-4 py-10">
+      {justCreated && (
+        <div
+          role="status"
+          className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800"
+        >
+          Your listing is live. Add photos so buyers can see it.
+        </div>
+      )}
       <section className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
         <h1 className="text-xl font-bold text-slate-900">{isEdit ? 'Edit listing' : 'New listing'}</h1>
         <p className="mt-4 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-xs font-medium text-indigo-900">
@@ -300,6 +319,11 @@ export function ListingFormPage() {
           </button>
         </form>
       </section>
+      {isEdit && listing && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+          <PhotoManager token={token} listing={listing} onChange={setListing} />
+        </section>
+      )}
     </div>
   );
 }

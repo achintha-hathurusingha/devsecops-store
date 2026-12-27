@@ -38,6 +38,10 @@ public interface ListingRepository extends JpaRepository<Listing, Long>, JpaSpec
     @Query("SELECT l FROM Listing l WHERE l.id = :id AND l.seller.id = :sellerId")
     Optional<Listing> findOwned(@Param("id") Long id, @Param("sellerId") Long sellerId);
 
+    /** Checks without loading the listing. Hibernate would otherwise keep that copy after a later lock. */
+    @Query("SELECT COUNT(l) > 0 FROM Listing l WHERE l.id = :id AND l.seller.id = :sellerId")
+    boolean isOwned(@Param("id") Long id, @Param("sellerId") Long sellerId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT l FROM Listing l WHERE l.id = :id AND l.seller.id = :sellerId")
     Optional<Listing> findOwnedForUpdate(@Param("id") Long id, @Param("sellerId") Long sellerId);

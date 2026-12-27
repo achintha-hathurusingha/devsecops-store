@@ -65,6 +65,7 @@ Unknown `sort` values return `400 Bad Request`.
 | --- | --- | --- | --- |
 | `GET` | `/api/v1/listings` | Public | Paginated search of active listings. Optional params: `q` (brand, model and title), `deviceType`, `condition`, `district`, `minPrice`, `maxPrice`, `minStorage`, `sort` (`newest`, `price_asc`, `price_desc`), `page` (default `0`), `size` (default `12`, max `50`). |
 | `GET` | `/api/v1/listings/{id}` | Public | One active listing. Paused listings return `404 Not Found`. |
+| `GET` | `/api/v1/listings/{id}/photos/{photoId}` | Public | A photo of an active listing as JPEG. Browsers may keep it for 5 minutes. The IDs are in `photoIds`, and the first one is the cover. |
 
 Public responses never contain any part of an IMEI, or the seller's phone number or email.
 
@@ -82,6 +83,9 @@ One account can both buy and sell. Applications use made-up details only: never 
 | `PUT` | `/api/v1/seller/listings/{id}` | Approved seller | Replace the details of your own listing. |
 | `POST` | `/api/v1/seller/listings/{id}/pause` | Approved seller | Hide your listing from buyers. |
 | `POST` | `/api/v1/seller/listings/{id}/resume` | Approved seller | Show it again. |
+| `POST` | `/api/v1/seller/listings/{id}/photos` | Approved seller | Add a photo as multipart field `file` (`201 Created`). JPEG or PNG, at most 2 MB and 5 per listing. Returns `409 Conflict` when all 5 places are used and `413` when the file is too large. |
+| `GET` | `/api/v1/seller/listings/{id}/photos/{photoId}` | Approved seller | Your own photo, even while the listing is paused. |
+| `DELETE` | `/api/v1/seller/listings/{id}/photos/{photoId}` | Approved seller | Delete your own photo. |
 
 Anyone who is not an approved seller gets `403 Forbidden`. Another seller's listing returns `404 Not Found`. Creating, editing or resuming a listing returns `409 Conflict` when the same IMEI is already in an active listing.
 

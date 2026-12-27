@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ApiError, api } from '../api/client';
+import { ApiError, api, listingPhotoUrl } from '../api/client';
 import type { PublicListing } from '../types';
 import { formatLkr, humanize } from '../utils/format';
 
@@ -16,11 +16,13 @@ export function ListingDetailsPage() {
   const numericId = validId ? Number(id) : 0;
 
   const [listing, setListing] = useState<PublicListing | null>(null);
+  const [selectedPhoto, setSelectedPhoto] = useState(0);
   const [loading, setLoading] = useState(validId);
   const [notFound, setNotFound] = useState(!validId);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    setSelectedPhoto(0);
     if (!validId) {
       setListing(null);
       setLoading(false);
@@ -89,6 +91,7 @@ export function ListingDetailsPage() {
     month: 'long',
     year: 'numeric',
   });
+  const activeIndex = selectedPhoto < listing.photoIds.length ? selectedPhoto : 0;
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-10">
@@ -99,6 +102,40 @@ export function ListingDetailsPage() {
       <section className="mt-4 rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
         <h1 className="text-2xl font-bold text-slate-900">{listing.title}</h1>
         <p className="mt-2 text-2xl font-bold text-indigo-700">{formatLkr(listing.priceLkr)}</p>
+
+        {listing.photoIds.length > 0 && (
+          <div className="mt-6">
+            <img
+              src={listingPhotoUrl(listing.id, listing.photoIds[activeIndex])}
+              alt={`Photo ${activeIndex + 1} of ${listing.title}`}
+              className="h-80 w-full rounded-xl bg-slate-100 object-contain"
+            />
+            {listing.photoIds.length > 1 && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {listing.photoIds.map((photoId, index) => (
+                  <button
+                    key={photoId}
+                    type="button"
+                    aria-label={`Show photo ${index + 1}`}
+                    aria-pressed={index === activeIndex}
+                    onClick={() => setSelectedPhoto(index)}
+                    className={`overflow-hidden rounded-lg border-2 transition ${
+                      index === activeIndex
+                        ? 'border-indigo-600 ring-2 ring-indigo-100'
+                        : 'border-slate-200 hover:border-slate-300'
+                    }`}
+                  >
+                    <img
+                      src={listingPhotoUrl(listing.id, photoId)}
+                      alt=""
+                      className="h-16 w-16 object-cover"
+                    />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         <dl className="mt-6 grid grid-cols-3 gap-y-3 text-sm">
           <dt className="text-slate-500">Device type</dt>

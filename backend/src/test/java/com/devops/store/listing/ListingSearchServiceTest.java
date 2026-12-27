@@ -25,6 +25,8 @@ class ListingSearchServiceTest {
 
     @Mock
     private ListingRepository listingRepository;
+    @Mock
+    private PhotoStorage photoStorage;
     @InjectMocks
     private ListingSearchService service;
 
@@ -73,5 +75,7 @@ class ListingSearchServiceTest {
         when(listingRepository.findPublic(9L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.get(9L)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.getPhoto(9L, 1L)).isInstanceOf(ResourceNotFoundException.class);
+        verifyNoInteractions(photoStorage);
     }
 }
