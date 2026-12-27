@@ -1,6 +1,6 @@
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, api } from '../api/client';
 import { AuthProvider } from '../context/AuthContext';
@@ -20,6 +20,7 @@ const existingListing: MyListing = {
   imei: '123456789012345',
   priceLkr: 210000,
   status: 'ACTIVE',
+  photoIds: [],
   createdAt: '2026-12-28T10:00:00Z',
   updatedAt: '2026-12-28T10:00:00Z',
 };
@@ -48,9 +49,14 @@ function renderPage(initialEntry = '/sell/listings/new', signedIn = true) {
 }
 
 describe('ListingFormPage', () => {
+  const originalCreateObjectURL = URL.createObjectURL;
+  const originalRevokeObjectURL = URL.revokeObjectURL;
+
   afterEach(() => {
     localStorage.clear();
     vi.restoreAllMocks();
+    URL.createObjectURL = originalCreateObjectURL;
+    URL.revokeObjectURL = originalRevokeObjectURL;
   });
 
   it('asks guests to sign in', () => {
@@ -70,6 +76,7 @@ describe('ListingFormPage', () => {
           finishCreate = resolve;
         }),
     );
+    const get = vi.spyOn(api, 'getMyListing').mockResolvedValue(existingListing);
     renderPage();
 
     expect(await screen.findByRole('heading', { name: 'New listing' })).toBeInTheDocument();
@@ -93,7 +100,15 @@ describe('ListingFormPage', () => {
 
     await act(async () => finishCreate(existingListing));
 
-    expect(await screen.findByText('My listings page')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Edit listing' })).toBeInTheDocument();
+    expect(get).toHaveBeenCalledWith('jwt', 5);
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Your listing is live. Add photos so buyers can see it.',
+    );
+    expect(screen.getByLabelText('Title')).toHaveValue('Galaxy S23 Ultra');
+    expect(screen.getByLabelText('Price (LKR)')).toHaveValue(210000);
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled();
+    expect(screen.getByRole('heading', { name: 'Photos (0 of 5)' })).toBeInTheDocument();
     expect(create).toHaveBeenCalledWith('jwt', {
       deviceType: 'PHONE',
       title: 'iPhone 15 Pro',
@@ -110,11 +125,13 @@ describe('ListingFormPage', () => {
 
   it('hides the IMEI field and sends imei null for laptops', async () => {
     const user = userEvent.setup();
-    const create = vi.spyOn(api, 'createListing').mockResolvedValue({
+    const createdLaptop: MyListing = {
       ...existingListing,
       deviceType: 'LAPTOP',
       imei: null,
-    });
+    };
+    const create = vi.spyOn(api, 'createListing').mockResolvedValue(createdLaptop);
+    vi.spyOn(api, 'getMyListing').mockResolvedValue(createdLaptop);
     renderPage();
 
     await user.selectOptions(await screen.findByLabelText('Device type'), 'LAPTOP');
@@ -129,7 +146,7 @@ describe('ListingFormPage', () => {
     await user.type(screen.getByLabelText('Description'), 'Lightly used');
     await user.click(screen.getByRole('button', { name: 'Publish listing' }));
 
-    expect(await screen.findByText('My listings page')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Edit listing' })).toBeInTheDocument();
     expect(create).toHaveBeenCalledWith('jwt', {
       deviceType: 'LAPTOP',
       title: 'MacBook Air M2',
@@ -147,6 +164,7 @@ describe('ListingFormPage', () => {
   it('sends batteryHealth null when battery health is left empty', async () => {
     const user = userEvent.setup();
     const create = vi.spyOn(api, 'createListing').mockResolvedValue(existingListing);
+    vi.spyOn(api, 'getMyListing').mockResolvedValue(existingListing);
     renderPage();
 
     await user.type(await screen.findByLabelText('Title'), 'Pixel 7a');
@@ -158,7 +176,7 @@ describe('ListingFormPage', () => {
     await user.type(screen.getByLabelText('Description'), 'Good condition');
     await user.click(screen.getByRole('button', { name: 'Publish listing' }));
 
-    expect(await screen.findByText('My listings page')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Edit listing' })).toBeInTheDocument();
     expect(create).toHaveBeenCalledWith(
       'jwt',
       expect.objectContaining({
@@ -230,11 +248,59 @@ describe('ListingFormPage', () => {
     expect(screen.getByRole('button', { name: 'Publish listing' })).toBeEnabled();
   });
 
+  it('updates stored listing from PhotoManager without overwriting typed form fields', async () => {
+    const user = userEvent.setup();
+    URL.createObjectURL = vi.fn(() => 'blob:photo-1');
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(api, 'getMyListing').mockResolvedValue({ ...existingListing, photoIds: [101] });
+    vi.spyOn(api, 'getMyListingPhoto').mockResolvedValue(new Blob(['img'], { type: 'image/jpeg' }));
+    vi.spyOn(api, 'deleteListingPhoto').mockResolvedValue({ ...existingListing, photoIds: [] });
+
+    renderPage('/sell/listings/5/edit');
+
+    expect(await screen.findByRole('img', { name: 'Photo 1' })).toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    const titleInput = screen.getByLabelText('Title');
+    await user.clear(titleInput);
+    await user.type(titleInput, 'Edited Galaxy S23 Ultra');
+
+    await user.click(screen.getByRole('button', { name: 'Delete photo 1' }));
+
+    expect(await screen.findByRole('heading', { name: 'Photos (0 of 5)' })).toBeInTheDocument();
+    expect(titleInput).toHaveValue('Edited Galaxy S23 Ultra');
+  });
+
   it('hides the form when loading the listing fails in edit mode', async () => {
     vi.spyOn(api, 'getMyListing').mockRejectedValue(new ApiError(404, 'Listing not found'));
     renderPage('/sell/listings/5/edit');
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Listing not found');
     expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
+  });
+
+  it('starts with an empty form after going back from a new listing', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, 'getMyListing').mockResolvedValue(existingListing);
+    localStorage.setItem('devops_store_token', 'jwt');
+    vi.spyOn(api, 'me').mockResolvedValue({ id: 7, email: 'n@devopsstore.local', fullName: 'N', role: 'CUSTOMER' });
+    render(
+      <MemoryRouter initialEntries={['/sell/listings/5/edit']}>
+        <AuthProvider>
+          <Link to="/sell/listings/new">Another one</Link>
+          <Routes>
+            <Route path="/sell/listings/new" element={<ListingFormPage />} />
+            <Route path="/sell/listings/:id/edit" element={<ListingFormPage />} />
+          </Routes>
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByLabelText('IMEI')).toHaveValue('123456789012345');
+    await user.click(screen.getByRole('link', { name: 'Another one' }));
+
+    expect(await screen.findByRole('heading', { name: 'New listing' })).toBeInTheDocument();
+    expect(screen.getByLabelText('IMEI')).toHaveValue('');
+    expect(screen.getByLabelText('Title')).toHaveValue('');
   });
 });

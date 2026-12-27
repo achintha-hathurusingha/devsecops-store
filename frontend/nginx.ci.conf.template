@@ -17,6 +17,8 @@ server {
     }
 
     location /api/ {
+        # Listing photos are up to 2 MB. The default limit is 1 MB.
+        client_max_body_size 3m;
         proxy_pass ${BACKEND_UPSTREAM}/api/;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;

@@ -2,11 +2,13 @@ package com.devops.store.listing;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import com.devops.store.common.BadRequestException;
 import com.devops.store.common.PagedResponse;
 import com.devops.store.common.ResourceNotFoundException;
 import com.devops.store.seller.SellerStatus;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -20,9 +22,11 @@ public class ListingSearchService {
     private static final char LIKE_ESCAPE = '!';
 
     private final ListingRepository listingRepository;
+    private final PhotoStorage photoStorage;
 
-    public ListingSearchService(ListingRepository listingRepository) {
+    public ListingSearchService(ListingRepository listingRepository, PhotoStorage photoStorage) {
         this.listingRepository = listingRepository;
+        this.photoStorage = photoStorage;
     }
 
     @Transactional(readOnly = true)
@@ -32,8 +36,11 @@ public class ListingSearchService {
             throw new BadRequestException("minPrice cannot be greater than maxPrice");
         }
         PageRequest page = PageRequest.of(request.page(), request.size(), resolveSort(request.sort()));
+        Page<Listing> found = listingRepository.findAll(matching(request), page);
+        Map<Long, List<Long>> photoIds = photoStorage.idsOf(found.map(Listing::getId).getContent());
         return PagedResponse.from(
-                listingRepository.findAll(matching(request), page).map(ListingDtos.PublicListingResponse::from),
+                found.map(listing -> ListingDtos.PublicListingResponse.from(
+                        listing, photoIds.getOrDefault(listing.getId(), List.of()))),
                 request.sort()
         );
     }
@@ -41,8 +48,16 @@ public class ListingSearchService {
     @Transactional(readOnly = true)
     public ListingDtos.PublicListingResponse get(Long id) {
         return listingRepository.findPublic(id)
-                .map(ListingDtos.PublicListingResponse::from)
+                .map(listing -> ListingDtos.PublicListingResponse.from(
+                        listing, photoStorage.idsOf(List.of(id)).getOrDefault(id, List.of())))
                 .orElseThrow(() -> new ResourceNotFoundException("Listing not found: " + id));
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] getPhoto(Long id, Long photoId) {
+        return listingRepository.findPublic(id)
+                .flatMap(listing -> photoStorage.load(id, photoId))
+                .orElseThrow(() -> new ResourceNotFoundException("Photo not found: " + photoId));
     }
 
     /** Fixed list of sort options. The ID settles ties, so a listing never appears on two pages. */

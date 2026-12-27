@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { api } from '../api/client';
+import { Laptop, Smartphone } from 'lucide-react';
+import { api, listingPhotoUrl } from '../api/client';
 import {
   DISTRICTS,
   ITEM_CONDITIONS,
@@ -398,18 +399,38 @@ interface ListingCardProps {
 }
 
 function ListingCard({ listing }: Readonly<ListingCardProps>) {
+  const coverId = listing.photoIds[0];
+
   return (
     <Link
       to={`/listings/${listing.id}`}
-      className="block rounded-2xl border border-slate-200 bg-white p-6 transition hover:border-indigo-300 hover:shadow-sm"
+      className="block overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:border-indigo-300 hover:shadow-sm"
     >
-      <h2 className="font-bold text-slate-900">{listing.title}</h2>
-      <p className="mt-1 text-base font-semibold text-indigo-700">{formatLkr(listing.priceLkr)}</p>
-      <p className="mt-2 text-xs text-slate-600">
-        {listing.brand} · {listing.model} · {humanize(listing.condition)} · {listing.storageGb} GB
-        {listing.batteryHealth !== null ? ` · Battery ${listing.batteryHealth}%` : ''}
-      </p>
-      <p className="mt-2 text-xs text-slate-500">{humanize(listing.sellerDistrict)}</p>
+      {coverId !== undefined ? (
+        <img
+          src={listingPhotoUrl(listing.id, coverId)}
+          alt=""
+          loading="lazy"
+          className="h-48 w-full object-cover"
+        />
+      ) : (
+        <div className="flex h-48 w-full items-center justify-center bg-slate-100 text-slate-400">
+          {listing.deviceType === 'PHONE' ? (
+            <Smartphone aria-hidden="true" className="h-12 w-12" />
+          ) : (
+            <Laptop aria-hidden="true" className="h-12 w-12" />
+          )}
+        </div>
+      )}
+      <div className="p-6">
+        <h2 className="font-bold text-slate-900">{listing.title}</h2>
+        <p className="mt-1 text-base font-semibold text-indigo-700">{formatLkr(listing.priceLkr)}</p>
+        <p className="mt-2 text-xs text-slate-600">
+          {listing.brand} · {listing.model} · {humanize(listing.condition)} · {listing.storageGb} GB
+          {listing.batteryHealth !== null ? ` · Battery ${listing.batteryHealth}%` : ''}
+        </p>
+        <p className="mt-2 text-xs text-slate-500">{humanize(listing.sellerDistrict)}</p>
+      </div>
     </Link>
   );
 }

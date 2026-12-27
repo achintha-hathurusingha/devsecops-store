@@ -11,6 +11,10 @@ server:
 spring:
   application:
     name: modern-devops-store
+  servlet:
+    multipart:
+      max-file-size: 2MB
+      max-request-size: 3MB
   lifecycle:
     timeout-per-shutdown-phase: ${SHUTDOWN_TIMEOUT:20s}
   datasource:

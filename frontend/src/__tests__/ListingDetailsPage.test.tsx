@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, api } from '../api/client';
@@ -18,6 +19,7 @@ const phoneListing: PublicListing = {
   priceLkr: 195000,
   sellerName: 'Nimali Mobiles',
   sellerDistrict: 'NUWARA_ELIYA',
+  photoIds: [],
   createdAt: '2026-12-28T10:00:00Z',
 };
 
@@ -34,6 +36,7 @@ const laptopListing: PublicListing = {
   priceLkr: 240000,
   sellerName: 'Colombo Tech',
   sellerDistrict: 'COLOMBO',
+  photoIds: [],
   createdAt: '2026-12-28T11:00:00Z',
 };
 
@@ -116,5 +119,46 @@ describe('ListingDetailsPage', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Server is down');
     expect(screen.getByRole('link', { name: 'Back to listings' })).toHaveAttribute('href', '/listings');
+  });
+
+  it('shows nothing for photos when there are none', async () => {
+    vi.spyOn(api, 'getListing').mockResolvedValue(phoneListing);
+    renderPage('/listings/11');
+
+    expect(await screen.findByRole('heading', { name: 'Pixel 8 Pro' })).toBeInTheDocument();
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /show photo/i })).not.toBeInTheDocument();
+  });
+
+  it('shows a single large photo without thumbnails', async () => {
+    vi.spyOn(api, 'getListing').mockResolvedValue({ ...phoneListing, photoIds: [101] });
+    renderPage('/listings/11');
+
+    const img = await screen.findByRole('img', { name: 'Photo 1 of Pixel 8 Pro' });
+    expect(img).toHaveAttribute('src', '/api/v1/listings/11/photos/101');
+    expect(screen.queryByRole('button', { name: /show photo/i })).not.toBeInTheDocument();
+  });
+
+  it('switches the large photo when thumbnail buttons are clicked', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, 'getListing').mockResolvedValue({ ...phoneListing, photoIds: [101, 102, 103] });
+    renderPage('/listings/11');
+
+    const mainImg = await screen.findByRole('img', { name: 'Photo 1 of Pixel 8 Pro' });
+    expect(mainImg).toHaveAttribute('src', '/api/v1/listings/11/photos/101');
+
+    const thumb1 = screen.getByRole('button', { name: 'Show photo 1' });
+    const thumb2 = screen.getByRole('button', { name: 'Show photo 2' });
+    const thumb3 = screen.getByRole('button', { name: 'Show photo 3' });
+    expect(thumb1).toHaveAttribute('aria-pressed', 'true');
+    expect(thumb2).toHaveAttribute('aria-pressed', 'false');
+    expect(thumb3).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(thumb2);
+
+    const updatedImg = screen.getByRole('img', { name: 'Photo 2 of Pixel 8 Pro' });
+    expect(updatedImg).toHaveAttribute('src', '/api/v1/listings/11/photos/102');
+    expect(thumb1).toHaveAttribute('aria-pressed', 'false');
+    expect(thumb2).toHaveAttribute('aria-pressed', 'true');
   });
 });

@@ -25,6 +25,7 @@ import org.springframework.security.access.AccessDeniedException;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -42,17 +43,23 @@ class SellerListingServiceTest {
     private ListingRepository listingRepository;
     @Mock
     private SellerProfileRepository sellerProfileRepository;
+    @Mock
+    private PhotoStorage photoStorage;
 
     private SellerListingService service;
 
     @BeforeEach
     void setUp() {
-        service = new SellerListingService(listingRepository, sellerProfileRepository);
+        service = new SellerListingService(listingRepository, sellerProfileRepository, photoStorage);
         SellerProfile seller = mock(SellerProfile.class);
         lenient().when(seller.getId()).thenReturn(3L);
         lenient().when(seller.getStatus()).thenReturn(SellerStatus.APPROVED);
         lenient().when(sellerProfileRepository.findByUserEmail(EMAIL)).thenReturn(Optional.of(seller));
-        lenient().when(listingRepository.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
+        lenient().when(listingRepository.saveAndFlush(any())).thenAnswer(call -> {
+            Listing saved = call.getArgument(0);
+            saved.setId(9L);
+            return saved;
+        });
     }
 
     @Test
@@ -93,7 +100,12 @@ class SellerListingServiceTest {
             assertThatThrownBy(() -> service.changeStatus(email, 9L, ListingStatus.PAUSED))
                     .isInstanceOf(AccessDeniedException.class);
         }
-        verifyNoInteractions(listingRepository);
+        for (String email : List.of("pending@devopsstore.local", "nobody@devopsstore.local")) {
+            assertThatThrownBy(() -> service.addPhoto(email, 9L, new byte[1])).isInstanceOf(AccessDeniedException.class);
+            assertThatThrownBy(() -> service.deletePhoto(email, 9L, 1L)).isInstanceOf(AccessDeniedException.class);
+            assertThatThrownBy(() -> service.getPhoto(email, 9L, 1L)).isInstanceOf(AccessDeniedException.class);
+        }
+        verifyNoInteractions(listingRepository, photoStorage);
     }
 
     @Test
@@ -115,9 +127,9 @@ class SellerListingServiceTest {
 
     @Test
     void explainsADuplicateImeiWithoutRepeatingItAndPassesOnOtherErrors() {
-        when(listingRepository.saveAndFlush(any()))
-                .thenThrow(violation("Duplicate entry '" + IMEI + "' for key 'listings.uk_listings_active_imei'"))
-                .thenThrow(violation("Check constraint 'chk_listings_price' is violated."));
+        doThrow(violation("Duplicate entry '" + IMEI + "' for key 'listings.uk_listings_active_imei'"),
+                violation("Check constraint 'chk_listings_price' is violated."))
+                .when(listingRepository).saveAndFlush(any());
 
         assertThatThrownBy(() -> service.create(EMAIL, request(DeviceType.PHONE, IMEI)))
                 .isInstanceOf(ConflictException.class)

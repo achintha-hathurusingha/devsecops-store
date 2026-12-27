@@ -19,6 +19,7 @@ const phoneListing: PublicListing = {
   priceLkr: 195000,
   sellerName: 'Nimali Mobiles',
   sellerDistrict: 'NUWARA_ELIYA',
+  photoIds: [],
   createdAt: '2026-12-28T10:00:00Z',
 };
 
@@ -35,6 +36,7 @@ const laptopListing: PublicListing = {
   priceLkr: 240000,
   sellerName: 'Colombo Tech',
   sellerDistrict: 'COLOMBO',
+  photoIds: [],
   createdAt: '2026-12-28T11:00:00Z',
 };
 
@@ -313,5 +315,32 @@ describe('ListingsPage', () => {
       page: 0,
       size: 12,
     });
+  });
+
+  it('shows the cover photo when available and device placeholders when there are no photos', async () => {
+    vi.spyOn(api, 'searchListings').mockResolvedValue(
+      paged([{ ...phoneListing, photoIds: [101, 102] }, laptopListing], 0, 1, 2),
+    );
+    renderPage();
+
+    const phoneCard = await screen.findByRole('link', { name: /Pixel 8 Pro/i });
+    const cover = phoneCard.querySelector('img');
+    expect(cover).not.toBeNull();
+    expect(cover).toHaveAttribute('src', '/api/v1/listings/11/photos/101');
+    expect(cover).toHaveAttribute('alt', '');
+    expect(cover).toHaveAttribute('loading', 'lazy');
+
+    const laptopCard = screen.getByRole('link', { name: /ThinkPad T14/i });
+    expect(laptopCard.querySelector('img')).toBeNull();
+    expect(laptopCard.querySelector('svg')).toBeInTheDocument();
+  });
+
+  it('shows a phone placeholder icon when a phone listing has no photos', async () => {
+    vi.spyOn(api, 'searchListings').mockResolvedValue(paged([phoneListing], 0, 1, 1));
+    renderPage();
+
+    const phoneCard = await screen.findByRole('link', { name: /Pixel 8 Pro/i });
+    expect(phoneCard.querySelector('img')).toBeNull();
+    expect(phoneCard.querySelector('svg')).toBeInTheDocument();
   });
 });

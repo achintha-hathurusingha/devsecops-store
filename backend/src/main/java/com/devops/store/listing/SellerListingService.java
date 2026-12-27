@@ -1,5 +1,8 @@
 package com.devops.store.listing;
 
+import java.util.List;
+import java.util.Map;
+
 import com.devops.store.common.BadRequestException;
 import com.devops.store.common.ConflictException;
 import com.devops.store.common.PagedResponse;
@@ -8,13 +11,20 @@ import com.devops.store.seller.SellerProfile;
 import com.devops.store.seller.SellerProfileRepository;
 import com.devops.store.seller.SellerStatus;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Lets approved sellers manage their own listings. Someone else's listing is reported as not found. */
+/**
+ * Lets approved sellers manage their own listings. Someone else's listing is reported as not found.
+ *
+ * <p>Changes to an existing listing run as READ_COMMITTED, so everything read after waiting for its lock is
+ * current. With the default level, a second upload would still count the photos from before the wait.
+ */
 @Service
 public class SellerListingService {
 
@@ -24,13 +34,16 @@ public class SellerListingService {
 
     private final ListingRepository listingRepository;
     private final SellerProfileRepository sellerProfileRepository;
+    private final PhotoStorage photoStorage;
 
     public SellerListingService(
             ListingRepository listingRepository,
-            SellerProfileRepository sellerProfileRepository
+            SellerProfileRepository sellerProfileRepository,
+            PhotoStorage photoStorage
     ) {
         this.listingRepository = listingRepository;
         this.sellerProfileRepository = sellerProfileRepository;
+        this.photoStorage = photoStorage;
     }
 
     @Transactional(readOnly = true)
@@ -42,9 +55,12 @@ public class SellerListingService {
             throw new BadRequestException("Page size must be between 1 and " + MAX_PAGE_SIZE);
         }
         Long sellerId = approvedSeller(email).getId();
+        Page<Listing> owned = listingRepository.findOwned(
+                sellerId, PageRequest.of(page, size, Sort.by(Sort.Order.desc("id"))));
+        Map<Long, List<Long>> photoIds = photoStorage.idsOf(owned.map(Listing::getId).getContent());
         return PagedResponse.from(
-                listingRepository.findOwned(sellerId, PageRequest.of(page, size, Sort.by(Sort.Order.desc("id"))))
-                        .map(ListingDtos.OwnerListingResponse::from),
+                owned.map(listing -> ListingDtos.OwnerListingResponse.from(
+                        listing, photoIds.getOrDefault(listing.getId(), List.of()))),
                 "newest"
         );
     }
@@ -52,7 +68,7 @@ public class SellerListingService {
     @Transactional(readOnly = true)
     public ListingDtos.OwnerListingResponse get(String email, Long id) {
         return listingRepository.findOwned(id, approvedSeller(email).getId())
-                .map(ListingDtos.OwnerListingResponse::from)
+                .map(this::toResponse)
                 .orElseThrow(() -> notFound(id));
     }
 
@@ -64,18 +80,53 @@ public class SellerListingService {
         return save(listing);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ListingDtos.OwnerListingResponse update(String email, Long id, ListingDtos.ListingRequest request) {
         Listing listing = lockOwned(email, id);
         applyFields(listing, request);
         return save(listing);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ListingDtos.OwnerListingResponse changeStatus(String email, Long id, ListingStatus status) {
         Listing listing = lockOwned(email, id);
         listing.setStatus(status);
         return save(listing);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public ListingDtos.OwnerListingResponse addPhoto(String email, Long id, byte[] upload) {
+        // Turned away before the slow image work, and long before the lock.
+        if (!listingRepository.isOwned(id, approvedSeller(email).getId())) {
+            throw notFound(id);
+        }
+        byte[] photo = PhotoCleaner.clean(upload);
+        Listing listing = lockOwned(email, id);
+        if (!photoStorage.add(id, photo)) {
+            throw new ConflictException("A listing can have at most " + PhotoStorage.MAX_PHOTOS + " photos");
+        }
+        return toResponse(listing);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public ListingDtos.OwnerListingResponse deletePhoto(String email, Long id, Long photoId) {
+        Listing listing = lockOwned(email, id);
+        if (!photoStorage.delete(id, photoId)) {
+            throw photoNotFound(photoId);
+        }
+        return toResponse(listing);
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] getPhoto(String email, Long id, Long photoId) {
+        return listingRepository.findOwned(id, approvedSeller(email).getId())
+                .flatMap(listing -> photoStorage.load(id, photoId))
+                .orElseThrow(() -> photoNotFound(photoId));
+    }
+
+    private ListingDtos.OwnerListingResponse toResponse(Listing listing) {
+        List<Long> photoIds = photoStorage.idsOf(List.of(listing.getId())).getOrDefault(listing.getId(), List.of());
+        return ListingDtos.OwnerListingResponse.from(listing, photoIds);
     }
 
     private SellerProfile approvedSeller(String email) {
@@ -121,7 +172,7 @@ public class SellerListingService {
      */
     private ListingDtos.OwnerListingResponse save(Listing listing) {
         try {
-            return ListingDtos.OwnerListingResponse.from(listingRepository.saveAndFlush(listing));
+            return toResponse(listingRepository.saveAndFlush(listing));
         } catch (DataIntegrityViolationException ex) {
             String cause = ex.getMostSpecificCause().getMessage();
             if (cause != null && cause.contains(ACTIVE_IMEI_KEY)) {
@@ -130,6 +181,10 @@ public class SellerListingService {
             }
             throw ex;
         }
+    }
+
+    private ResourceNotFoundException photoNotFound(Long photoId) {
+        return new ResourceNotFoundException("Photo not found: " + photoId);
     }
 
     private ResourceNotFoundException notFound(Long id) {

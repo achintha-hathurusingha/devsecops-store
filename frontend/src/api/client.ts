@@ -63,9 +63,10 @@ function buildProductQueryString(params?: ProductQueryParams, includePaging = fa
   return qs.toString() ? `?${qs.toString()}` : '';
 }
 
-async function request<T>(path: string, options: RequestInit = {}, token?: string | null): Promise<T> {
+async function send(path: string, options: RequestInit = {}, token?: string | null): Promise<Response> {
   const headers = new Headers(options.headers);
-  if (options.body && !headers.has('Content-Type')) {
+  // The browser sets the type itself for uploads, because it includes a generated boundary.
+  if (options.body && !(options.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
   if (token) {
@@ -87,11 +88,20 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
       body.fieldErrors,
     );
   }
+  return response;
+}
 
+async function request<T>(path: string, options: RequestInit = {}, token?: string | null): Promise<T> {
+  const response = await send(path, options, token);
   if (response.status === 204) {
     return undefined as T;
   }
   return (await response.json()) as T;
+}
+
+/** Public address of a photo, for use in an img tag. */
+export function listingPhotoUrl(listingId: number, photoId: number): string {
+  return `${API_BASE}/api/v1/listings/${listingId}/photos/${photoId}`;
 }
 
 export const api = {
@@ -180,6 +190,17 @@ export const api = {
     request<MyListing>(`/api/v1/seller/listings/${id}/pause`, { method: 'POST' }, token),
   resumeListing: (token: string, id: number) =>
     request<MyListing>(`/api/v1/seller/listings/${id}/resume`, { method: 'POST' }, token),
+
+  uploadListingPhoto: (token: string, listingId: number, photo: Blob) => {
+    const body = new FormData();
+    body.set('file', photo, 'photo.jpg');
+    return request<MyListing>(`/api/v1/seller/listings/${listingId}/photos`, { method: 'POST', body }, token);
+  },
+  deleteListingPhoto: (token: string, listingId: number, photoId: number) =>
+    request<MyListing>(`/api/v1/seller/listings/${listingId}/photos/${photoId}`, { method: 'DELETE' }, token),
+  /** The owner's view, which also works while the listing is paused. */
+  getMyListingPhoto: async (token: string, listingId: number, photoId: number): Promise<Blob> =>
+    (await send(`/api/v1/seller/listings/${listingId}/photos/${photoId}`, {}, token)).blob(),
 
   // Admin
   adminListSellers: (token: string, params: { status?: SellerStatus; page: number; size: number }) => {
