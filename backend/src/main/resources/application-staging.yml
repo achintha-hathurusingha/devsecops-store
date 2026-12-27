@@ -1,0 +1,11 @@
+# Staging profile (e.g., VM 209 behind controlled Nginx reverse proxy)
+# Override TRUSTED_PROXY_REGEX with the exact proxy address when Nginx runs outside loopback.
+server:
+  forward-headers-strategy: ${FORWARD_HEADERS_STRATEGY:native}
+  tomcat:
+    remoteip:
+      internal-proxies: ${TRUSTED_PROXY_REGEX:127\.0\.0\.1}
+
+app:
+  release:
+    environment: staging

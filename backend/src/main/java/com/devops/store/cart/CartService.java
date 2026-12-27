@@ -1,7 +1,13 @@
 package com.devops.store.cart;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import com.devops.store.auth.User;
 import com.devops.store.auth.UserRepository;
@@ -91,6 +97,31 @@ public class CartService {
         cartItemRepository.deleteByUserId(user.getId());
     }
 
+    /**
+     * Computes a deterministic SHA-256 signature of the sorted (productId:quantity) pairs
+     * so checkout idempotency detects changes in cart contents as well as shipping address.
+     */
+    public static String computeCartSignature(List<CartItem> items) {
+        if (items == null || items.isEmpty()) {
+            return "";
+        }
+        String canonical = items.stream()
+                .sorted(Comparator.comparing(item -> item.getProduct().getId()))
+                .map(item -> item.getProduct().getId() + ":" + item.getQuantity())
+                .collect(Collectors.joining(","));
+        return sha256Hex(canonical);
+    }
+
+    public static String sha256Hex(String value) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hash = digest.digest(value.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(hash);
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 algorithm unavailable", ex);
+        }
+    }
+
     private User requireUser(String email) {
         return userRepository.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
@@ -104,6 +135,6 @@ public class CartService {
         BigDecimal subtotal = dtos.stream()
                 .map(CartDtos.CartItemResponse::lineTotal)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        return new CartDtos.CartResponse(dtos, totalItems, subtotal);
+        return new CartDtos.CartResponse(dtos, totalItems, subtotal, computeCartSignature(items));
     }
 }

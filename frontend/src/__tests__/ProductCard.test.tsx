@@ -13,6 +13,8 @@ const sampleProduct: Product = {
   stockQuantity: 10,
   imageUrl: null,
   active: true,
+  featured: false,
+  lowStock: false,
   categoryId: 1,
   categoryName: 'Cloud Hardware',
   categorySlug: 'cloud-hardware',
@@ -34,10 +36,23 @@ describe('ProductCard', () => {
     expect(onAdd).toHaveBeenCalledWith(sampleProduct);
   });
 
+  it('shows Featured and Low stock badges when applicable', () => {
+    render(
+      <ProductCard
+        product={{ ...sampleProduct, featured: true, stockQuantity: 3, lowStock: true }}
+        onAddToCart={vi.fn()}
+        onSelect={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Featured')).toBeInTheDocument();
+    expect(screen.getByText('Low stock (3 left)')).toBeInTheDocument();
+  });
+
   it('disables button when product is out of stock', () => {
     render(
       <ProductCard
-        product={{ ...sampleProduct, stockQuantity: 0 }}
+        product={{ ...sampleProduct, stockQuantity: 0, lowStock: false }}
         onAddToCart={vi.fn()}
         onSelect={vi.fn()}
       />,

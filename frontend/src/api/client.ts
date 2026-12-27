@@ -1,11 +1,14 @@
 import type {
+  AdminAuditLog,
   ApiErrorBody,
   AuthResponse,
   CartResponse,
   Category,
   Order,
   OrderStatus,
+  PagedResponse,
   Product,
+  ProductSortOption,
   ProductUpsertPayload,
   UserProfile,
 } from '../types';
@@ -22,6 +25,34 @@ export class ApiError extends Error {
     this.status = status;
     this.fieldErrors = fieldErrors;
   }
+}
+
+export interface ProductQueryParams {
+  category?: string;
+  q?: string;
+  minPrice?: string;
+  maxPrice?: string;
+  featured?: boolean;
+  inStock?: boolean;
+  sort?: ProductSortOption;
+  page?: number;
+  size?: number;
+}
+
+function buildProductQueryString(params?: ProductQueryParams, includePaging = false): string {
+  const qs = new URLSearchParams();
+  if (params?.category) qs.set('category', params.category);
+  if (params?.q) qs.set('q', params.q);
+  if (params?.minPrice) qs.set('minPrice', params.minPrice);
+  if (params?.maxPrice) qs.set('maxPrice', params.maxPrice);
+  if (params?.featured !== undefined) qs.set('featured', String(params.featured));
+  if (params?.inStock !== undefined) qs.set('inStock', String(params.inStock));
+  if (params?.sort) qs.set('sort', params.sort);
+  if (includePaging) {
+    if (params?.page !== undefined) qs.set('page', String(params.page));
+    if (params?.size !== undefined) qs.set('size', String(params.size));
+  }
+  return qs.toString() ? `?${qs.toString()}` : '';
 }
 
 async function request<T>(path: string, options: RequestInit = {}, token?: string | null): Promise<T> {
@@ -65,15 +96,10 @@ export const api = {
 
   // Catalog
   listCategories: () => request<Category[]>('/api/v1/categories'),
-  listProducts: (params?: { category?: string; q?: string; minPrice?: string; maxPrice?: string }) => {
-    const qs = new URLSearchParams();
-    if (params?.category) qs.set('category', params.category);
-    if (params?.q) qs.set('q', params.q);
-    if (params?.minPrice) qs.set('minPrice', params.minPrice);
-    if (params?.maxPrice) qs.set('maxPrice', params.maxPrice);
-    const suffix = qs.toString() ? `?${qs.toString()}` : '';
-    return request<Product[]>(`/api/v1/products${suffix}`);
-  },
+  listProducts: (params?: ProductQueryParams) =>
+    request<Product[]>(`/api/v1/products${buildProductQueryString(params, false)}`),
+  searchProducts: (params?: ProductQueryParams) =>
+    request<PagedResponse<Product>>(`/api/v1/products/search${buildProductQueryString(params, true)}`),
   getProduct: (id: number) => request<Product>(`/api/v1/products/${id}`),
 
   // Cart
@@ -95,12 +121,25 @@ export const api = {
   clearCart: (token: string) => request<void>('/api/v1/cart', { method: 'DELETE' }, token),
 
   // Orders
-  checkout: (token: string, shippingAddress: string) =>
-    request<Order>(
+  checkout: (
+    token: string,
+    shippingAddress: string,
+    options?: { idempotencyKey?: string; cartSignature?: string },
+  ) => {
+    const headers: Record<string, string> = {};
+    if (options?.idempotencyKey) {
+      headers['Idempotency-Key'] = options.idempotencyKey;
+    }
+    const payload: { shippingAddress: string; cartSignature?: string } = { shippingAddress };
+    if (options?.cartSignature) {
+      payload.cartSignature = options.cartSignature;
+    }
+    return request<Order>(
       '/api/v1/orders/checkout',
-      { method: 'POST', body: JSON.stringify({ shippingAddress }) },
+      { method: 'POST', headers, body: JSON.stringify(payload) },
       token,
-    ),
+    );
+  },
   listMyOrders: (token: string) => request<Order[]>('/api/v1/orders', {}, token),
   trackOrder: (token: string, orderNumber: string) =>
     request<Order>(`/api/v1/orders/track/${encodeURIComponent(orderNumber)}`, {}, token),
@@ -125,6 +164,12 @@ export const api = {
       { method: 'PATCH', body: JSON.stringify({ stockQuantity }) },
       token,
     ),
+  adminUpdateFeatured: (token: string, id: number, featured: boolean) =>
+    request<Product>(
+      `/api/v1/admin/products/${id}/featured`,
+      { method: 'PATCH', body: JSON.stringify({ featured }) },
+      token,
+    ),
   adminListOrders: (token: string) => request<Order[]>('/api/v1/admin/orders', {}, token),
   adminUpdateOrderStatus: (token: string, id: number, status: OrderStatus, trackingNumber?: string) =>
     request<Order>(
@@ -132,4 +177,12 @@ export const api = {
       { method: 'PATCH', body: JSON.stringify({ status, trackingNumber: trackingNumber || null }) },
       token,
     ),
+  adminListAuditLogs: (token: string, params?: { page?: number; size?: number; action?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.page !== undefined) qs.set('page', String(params.page));
+    if (params?.size !== undefined) qs.set('size', String(params.size));
+    if (params?.action) qs.set('action', params.action);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<PagedResponse<AdminAuditLog>>(`/api/v1/admin/audit-logs${suffix}`, {}, token);
+  },
 };

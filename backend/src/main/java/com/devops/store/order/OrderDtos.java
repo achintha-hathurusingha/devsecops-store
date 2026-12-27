@@ -15,8 +15,14 @@ public final class OrderDtos {
     public record CheckoutRequest(
             @NotBlank(message = "Shipping address is required")
             @Size(min = 5, max = 500)
-            String shippingAddress
-    ) {}
+            String shippingAddress,
+            @Size(max = 64)
+            String cartSignature
+    ) {
+        public CheckoutRequest(String shippingAddress) {
+            this(shippingAddress, null);
+        }
+    }
 
     public record UpdateStatusRequest(
             @NotNull OrderStatus status,

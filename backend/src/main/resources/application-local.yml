@@ -1,0 +1,16 @@
+# Local development profile
+server:
+  forward-headers-strategy: none
+
+app:
+  release:
+    environment: local
+  cache:
+    products-ttl: 60s
+    categories-ttl: 5m
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true

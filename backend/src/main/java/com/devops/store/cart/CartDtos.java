@@ -50,6 +50,11 @@ public final class CartDtos {
     public record CartResponse(
             List<CartItemResponse> items,
             int totalItems,
-            BigDecimal subtotal
-    ) {}
+            BigDecimal subtotal,
+            String cartSignature
+    ) {
+        public CartResponse(List<CartItemResponse> items, int totalItems, BigDecimal subtotal) {
+            this(items, totalItems, subtotal, "");
+        }
+    }
 }

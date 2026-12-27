@@ -19,6 +19,8 @@ export interface Category {
   description: string | null;
 }
 
+export type ProductSortOption = 'featured' | 'price_asc' | 'price_desc' | 'name_asc' | 'newest';
+
 export interface Product {
   id: number;
   sku: string;
@@ -28,6 +30,8 @@ export interface Product {
   stockQuantity: number;
   imageUrl: string | null;
   active: boolean;
+  featured?: boolean;
+  lowStock?: boolean;
   categoryId: number;
   categoryName: string;
   categorySlug: string;
@@ -42,6 +46,18 @@ export interface ProductUpsertPayload {
   imageUrl: string;
   active: boolean;
   categoryId: number;
+  featured?: boolean;
+}
+
+export interface PagedResponse<T> {
+  items: T[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  hasNext: boolean;
+  hasPrevious: boolean;
+  sort: string;
 }
 
 export interface CartItem {
@@ -60,6 +76,7 @@ export interface CartResponse {
   items: CartItem[];
   totalItems: number;
   subtotal: number;
+  cartSignature?: string;
 }
 
 export type OrderStatus = 'PLACED' | 'PAID' | 'PROCESSING' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED';
@@ -85,11 +102,23 @@ export interface Order {
   items: OrderItem[];
 }
 
+export interface AdminAuditLog {
+  id: number;
+  actorEmail: string;
+  action: string;
+  entityType: string;
+  entityId: number;
+  correlationId: string | null;
+  details: string;
+  createdAt: string;
+}
+
 export interface ApiErrorBody {
   timestamp: string;
   status: number;
   error: string;
   message: string;
   path: string;
+  correlationId?: string;
   fieldErrors?: Record<string, string>;
 }

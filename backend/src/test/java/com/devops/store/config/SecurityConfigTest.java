@@ -35,7 +35,9 @@ class SecurityConfigTest {
         assertThat(cors.getAllowedMethods())
                 .containsExactly("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS");
         assertThat(cors.getAllowedHeaders())
-                .containsExactly("Authorization", "Content-Type");
+                .containsExactly("Authorization", "Content-Type", "Idempotency-Key", "X-Correlation-Id");
+        assertThat(cors.getExposedHeaders())
+                .containsExactly("X-Correlation-Id", "Idempotency-Replayed");
     }
 
     @Test
