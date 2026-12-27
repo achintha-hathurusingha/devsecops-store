@@ -6,6 +6,8 @@ import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { AdminSellersPage } from './pages/AdminSellersPage';
 import { AuthPage } from './pages/AuthPage';
 import { CartCheckoutPage } from './pages/CartCheckoutPage';
+import { ListingFormPage } from './pages/ListingFormPage';
+import { MyListingsPage } from './pages/MyListingsPage';
 import { OrdersPage } from './pages/OrdersPage';
 import { SellPage } from './pages/SellPage';
 import { StorefrontPage } from './pages/StorefrontPage';
@@ -24,6 +26,9 @@ export function App() {
                 <Route path="/cart" element={<CartCheckoutPage />} />
                 <Route path="/orders" element={<OrdersPage />} />
                 <Route path="/sell" element={<SellPage />} />
+                <Route path="/sell/listings" element={<MyListingsPage />} />
+                <Route path="/sell/listings/new" element={<ListingFormPage />} />
+                <Route path="/sell/listings/:id/edit" element={<ListingFormPage />} />
                 <Route path="/admin" element={<AdminDashboardPage />} />
                 <Route path="/admin/sellers" element={<AdminSellersPage />} />
               </Routes>

@@ -67,6 +67,14 @@ One account can both buy and sell. Applications use made-up details only: never 
 | --- | --- | --- | --- |
 | `GET` | `/api/v1/seller/profile` | Bearer | Your own seller profile, or `404 Not Found` if you never applied. |
 | `POST` | `/api/v1/seller/profile` | Bearer | Apply with `{ displayName, district, phone, bio }` (`201 Created`). Also used to apply again after a rejection. Returns `409 Conflict` while an application is pending or already approved. |
+| `GET` | `/api/v1/seller/listings` | Approved seller | Your own listings, newest first (`page`, `size` max `50`). |
+| `GET` | `/api/v1/seller/listings/{id}` | Approved seller | One of your own listings, including its full IMEI. |
+| `POST` | `/api/v1/seller/listings` | Approved seller | Create an active listing with `{ deviceType, title, brand, model, description, condition, storageGb, batteryHealth?, imei, priceLkr }` (`201 Created`). Phones need a valid 15-digit IMEI and laptops must not have one. |
+| `PUT` | `/api/v1/seller/listings/{id}` | Approved seller | Replace the details of your own listing. |
+| `POST` | `/api/v1/seller/listings/{id}/pause` | Approved seller | Hide your listing from buyers. |
+| `POST` | `/api/v1/seller/listings/{id}/resume` | Approved seller | Show it again. |
+
+Anyone who is not an approved seller gets `403 Forbidden`. Another seller's listing returns `404 Not Found`. Creating, editing or resuming a listing returns `409 Conflict` when the same IMEI is already in an active listing.
 
 ## Admin Operations (`/api/v1/admin`)
 

@@ -1,0 +1,138 @@
+package com.devops.store.listing;
+
+import com.devops.store.common.BadRequestException;
+import com.devops.store.common.ConflictException;
+import com.devops.store.common.PagedResponse;
+import com.devops.store.common.ResourceNotFoundException;
+import com.devops.store.seller.SellerProfile;
+import com.devops.store.seller.SellerProfileRepository;
+import com.devops.store.seller.SellerStatus;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Lets approved sellers manage their own listings. Someone else's listing is reported as not found. */
+@Service
+public class SellerListingService {
+
+    public static final int MAX_PAGE_SIZE = 50;
+
+    private static final String ACTIVE_IMEI_KEY = "uk_listings_active_imei";
+
+    private final ListingRepository listingRepository;
+    private final SellerProfileRepository sellerProfileRepository;
+
+    public SellerListingService(
+            ListingRepository listingRepository,
+            SellerProfileRepository sellerProfileRepository
+    ) {
+        this.listingRepository = listingRepository;
+        this.sellerProfileRepository = sellerProfileRepository;
+    }
+
+    @Transactional(readOnly = true)
+    public PagedResponse<ListingDtos.OwnerListingResponse> list(String email, int page, int size) {
+        if (page < 0) {
+            throw new BadRequestException("Page index must be 0 or greater");
+        }
+        if (size < 1 || size > MAX_PAGE_SIZE) {
+            throw new BadRequestException("Page size must be between 1 and " + MAX_PAGE_SIZE);
+        }
+        Long sellerId = approvedSeller(email).getId();
+        return PagedResponse.from(
+                listingRepository.findOwned(sellerId, PageRequest.of(page, size, Sort.by(Sort.Order.desc("id"))))
+                        .map(ListingDtos.OwnerListingResponse::from),
+                "newest"
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public ListingDtos.OwnerListingResponse get(String email, Long id) {
+        return listingRepository.findOwned(id, approvedSeller(email).getId())
+                .map(ListingDtos.OwnerListingResponse::from)
+                .orElseThrow(() -> notFound(id));
+    }
+
+    @Transactional
+    public ListingDtos.OwnerListingResponse create(String email, ListingDtos.ListingRequest request) {
+        Listing listing = new Listing();
+        listing.setSeller(approvedSeller(email));
+        applyFields(listing, request);
+        return save(listing);
+    }
+
+    @Transactional
+    public ListingDtos.OwnerListingResponse update(String email, Long id, ListingDtos.ListingRequest request) {
+        Listing listing = lockOwned(email, id);
+        applyFields(listing, request);
+        return save(listing);
+    }
+
+    @Transactional
+    public ListingDtos.OwnerListingResponse changeStatus(String email, Long id, ListingStatus status) {
+        Listing listing = lockOwned(email, id);
+        listing.setStatus(status);
+        return save(listing);
+    }
+
+    private SellerProfile approvedSeller(String email) {
+        return sellerProfileRepository.findByUserEmail(email)
+                .filter(seller -> seller.getStatus() == SellerStatus.APPROVED)
+                .orElseThrow(() -> new AccessDeniedException("Only approved sellers can manage listings"));
+    }
+
+    private Listing lockOwned(String email, Long id) {
+        return listingRepository.findOwnedForUpdate(id, approvedSeller(email).getId())
+                .orElseThrow(() -> notFound(id));
+    }
+
+    private void applyFields(Listing listing, ListingDtos.ListingRequest request) {
+        listing.setDeviceType(request.deviceType());
+        listing.setTitle(request.title());
+        listing.setBrand(request.brand());
+        listing.setModel(request.model());
+        listing.setDescription(request.description());
+        listing.setCondition(request.condition());
+        listing.setStorageGb(request.storageGb());
+        listing.setBatteryHealth(request.batteryHealth());
+        listing.setImei(checkedImei(request));
+        listing.setPriceLkr(request.priceLkr());
+    }
+
+    private String checkedImei(ListingDtos.ListingRequest request) {
+        if (request.deviceType() == DeviceType.LAPTOP) {
+            if (request.imei() != null && !request.imei().isEmpty()) {
+                throw new BadRequestException("Laptops do not have an IMEI");
+            }
+            return null;
+        }
+        if (!Imei.isValid(request.imei())) {
+            throw new BadRequestException("Enter the phone's 15-digit IMEI. Dial *#06# to find it.");
+        }
+        return request.imei();
+    }
+
+    /**
+     * Relies on the unique key rather than a query first, because two sellers could both pass such a check
+     * at the same moment. Flushing here makes the key report the clash while it can still be explained.
+     */
+    private ListingDtos.OwnerListingResponse save(Listing listing) {
+        try {
+            return ListingDtos.OwnerListingResponse.from(listingRepository.saveAndFlush(listing));
+        } catch (DataIntegrityViolationException ex) {
+            String cause = ex.getMostSpecificCause().getMessage();
+            if (cause != null && cause.contains(ACTIVE_IMEI_KEY)) {
+                // The cause is dropped on purpose, because MySQL's message contains the full IMEI.
+                throw new ConflictException("A phone with this IMEI is already in an active listing");
+            }
+            throw ex;
+        }
+    }
+
+    private ResourceNotFoundException notFound(Long id) {
+        return new ResourceNotFoundException("Listing not found: " + id);
+    }
+}

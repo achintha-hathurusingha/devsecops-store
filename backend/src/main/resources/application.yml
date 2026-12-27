@@ -123,3 +123,6 @@ logging:
   level:
     root: INFO
     com.devops.store: ${APP_LOG_LEVEL:INFO}
+    # Its warnings repeat database messages word for word, and a duplicate-key message contains the full IMEI.
+    # Errors the app does not handle are still logged by GlobalExceptionHandler.
+    org.hibernate.orm.jdbc.error: ERROR
