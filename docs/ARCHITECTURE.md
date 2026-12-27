@@ -26,7 +26,7 @@ Each domain module (`auth`, `catalog`, `cart`, `order`, `seller`, `listing`, `ad
 - **Stateless JWT Authentication**: Signed with HMAC using `JWT_SECRET` (enforced >= 32 bytes at startup). The secret length selects HS256, HS384 (48+ bytes) or HS512 (64+ bytes).
 - **Password Hashing**: `BCryptPasswordEncoder(12)` for all user accounts.
 - **Role-Based Access Control (RBAC)**:
-  - Public: `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `GET /api/v1/products/**`, `GET /api/v1/categories/**`, `/actuator/health/**`, `/actuator/info`, `/v3/api-docs/**`, `/swagger-ui/**` (Swagger disabled in `prod`).
+  - Public: `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `GET /api/v1/products/**`, `GET /api/v1/categories/**`, `GET /api/v1/listings/**`, `/actuator/health/**`, `/actuator/info`, `/v3/api-docs/**`, `/swagger-ui/**` (Swagger disabled in `prod`).
   - Authenticated (`CUSTOMER` / `ADMIN`): `/api/v1/auth/me`, `/api/v1/cart/**`, `/api/v1/orders/**`, `/api/v1/seller/**`.
   - Administrator (`ROLE_ADMIN` enforced at both `SecurityFilterChain` and `@PreAuthorize`): `/api/v1/admin/**` (including `/api/v1/admin/audit-logs`), `/actuator/metrics/**`.
 - **Forwarded-Header Trust & Proxy Restrictions**:
@@ -58,6 +58,7 @@ Each domain module (`auth`, `catalog`, `cart`, `order`, `seller`, `listing`, `ad
 - Applying locks the `users` row and then reads the profile with `FOR UPDATE`, so a double click creates one application. Decisions lock the profile row, so two administrators cannot both decide.
 - Every query for managing a listing includes the seller's ID taken from the login, never from the request, so another seller's listing is simply not found. Changes lock the row first.
 - An IMEI needs 15 digits and a correct check digit. Only the owner's responses contain it, and errors never repeat it.
+- Public search returns only active listings of approved sellers. No IMEI digits are shown, because the first 8 only identify the model, so a few more would make the rest guessable.
 - `V5` also creates `listing_photos`, whose code arrives in a later merge request. The database enforces these rules by itself: `active_imei` is a generated column with a unique key, so one phone cannot be in two active listings, and photo slots `0` to `4` with a size check allow at most five photos of 2 MB per listing.
 
 ## Redis Resilience & Caching Trade-Offs

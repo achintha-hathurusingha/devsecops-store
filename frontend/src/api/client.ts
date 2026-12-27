@@ -5,6 +5,7 @@ import type {
   CartResponse,
   Category,
   ListingPayload,
+  ListingSearchParams,
   MyListing,
   Order,
   OrderStatus,
@@ -12,6 +13,7 @@ import type {
   Product,
   ProductSortOption,
   ProductUpsertPayload,
+  PublicListing,
   SellerApplicationPayload,
   SellerProfile,
   SellerReview,
@@ -149,6 +151,16 @@ export const api = {
   listMyOrders: (token: string) => request<Order[]>('/api/v1/orders', {}, token),
   trackOrder: (token: string, orderNumber: string) =>
     request<Order>(`/api/v1/orders/track/${encodeURIComponent(orderNumber)}`, {}, token),
+
+  // Marketplace
+  searchListings: (params: ListingSearchParams) => {
+    const qs = new URLSearchParams();
+    for (const [name, value] of Object.entries(params)) {
+      if (value !== undefined && value !== '') qs.set(name, String(value));
+    }
+    return request<PagedResponse<PublicListing>>(`/api/v1/listings?${qs.toString()}`);
+  },
+  getListing: (id: number) => request<PublicListing>(`/api/v1/listings/${id}`),
 
   // Seller
   getSellerProfile: (token: string) => request<SellerProfile>('/api/v1/seller/profile', {}, token),

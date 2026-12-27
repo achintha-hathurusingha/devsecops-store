@@ -1,5 +1,5 @@
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { LogOut, Package, Shield, ShoppingCart, Tag, Terminal, User } from 'lucide-react';
+import { LogOut, Package, Shield, ShoppingCart, Smartphone, Tag, Terminal, User } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 
@@ -34,6 +34,11 @@ export function Navbar() {
         <nav className="flex items-center gap-1 sm:gap-2">
           <NavLink to="/" end className={navLinkClass}>
             Storefront
+          </NavLink>
+
+          <NavLink to="/listings" className={navLinkClass} aria-label="Used devices">
+            <Smartphone className="h-4 w-4" />
+            <span className="hidden sm:inline">Used devices</span>
           </NavLink>
 
           {user && (

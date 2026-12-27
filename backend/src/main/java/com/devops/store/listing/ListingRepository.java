@@ -5,13 +5,32 @@ import java.util.Optional;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-/** Every lookup used for managing listings takes the seller's ID, so nobody can reach another seller's listing. */
-public interface ListingRepository extends JpaRepository<Listing, Long> {
+/**
+ * Every lookup used for managing listings takes the seller's ID, so nobody can reach another seller's listing.
+ * Public lookups return only active listings of approved sellers.
+ */
+public interface ListingRepository extends JpaRepository<Listing, Long>, JpaSpecificationExecutor<Listing> {
+
+    /** Loads the sellers in the same query instead of one query per listing. */
+    @Override
+    @EntityGraph(attributePaths = "seller")
+    Page<Listing> findAll(Specification<Listing> filters, Pageable pageable);
+
+    @Query("""
+            SELECT l FROM Listing l JOIN FETCH l.seller s
+            WHERE l.id = :id
+              AND l.status = com.devops.store.listing.ListingStatus.ACTIVE
+              AND s.status = com.devops.store.seller.SellerStatus.APPROVED
+            """)
+    Optional<Listing> findPublic(@Param("id") Long id);
 
     @Query("SELECT l FROM Listing l WHERE l.seller.id = :sellerId")
     Page<Listing> findOwned(@Param("sellerId") Long sellerId, Pageable pageable);

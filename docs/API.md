@@ -59,6 +59,15 @@ Unknown `sort` values return `400 Bad Request`.
 | `GET` | `/api/v1/orders` | Bearer | List authenticated user's order history (newest first). |
 | `GET` | `/api/v1/orders/track/{orderNumber}` | Bearer | Track an order by `orderNumber` (accessible to owner or `ADMIN`). |
 
+## Listings (`/api/v1/listings`)
+
+| Method | Endpoint | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/listings` | Public | Paginated search of active listings. Optional params: `q` (brand, model and title), `deviceType`, `condition`, `district`, `minPrice`, `maxPrice`, `minStorage`, `sort` (`newest`, `price_asc`, `price_desc`), `page` (default `0`), `size` (default `12`, max `50`). |
+| `GET` | `/api/v1/listings/{id}` | Public | One active listing. Paused listings return `404 Not Found`. |
+
+Public responses never contain any part of an IMEI, or the seller's phone number or email.
+
 ## Sellers (`/api/v1/seller`)
 
 One account can both buy and sell. Applications use made-up details only: never send identity document or bank account numbers.

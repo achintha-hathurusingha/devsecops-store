@@ -248,6 +248,69 @@ class MarketplaceFlowIT extends MySqlIntegrationTest {
     }
 
     @Test
+    void buyersFindActiveListingsButNeverTheImei() throws Exception {
+        String seller = approvedSeller("shop");
+        String tag = "T" + UUID.randomUUID().toString().substring(0, 8);
+        String imei = uniqueImei();
+        long phoneId = json(call(post("/api/v1/seller/listings"), seller, phone(tag + " 100% phone", imei, "90000"))
+                .andExpect(status().isCreated())).get("id").asLong();
+        long dearerId = json(call(post("/api/v1/seller/listings"), seller, phone(tag + " other", uniqueImei(), "95000"))
+                .andExpect(status().isCreated())).get("id").asLong();
+
+        // A guest finds both, cheapest first, and a second user sees the details.
+        MvcResult found = mockMvc.perform(get("/api/v1/listings").param("q", "samsung s23 " + tag.toLowerCase())
+                        .param("sort", "price_asc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.items[0].id").value(phoneId))
+                .andExpect(jsonPath("$.items[1].id").value(dearerId))
+                .andExpect(jsonPath("$.items[0].sellerDistrict").value("GALLE"))
+                .andReturn();
+        MvcResult details = call(get("/api/v1/listings/" + phoneId), register(uniqueEmail("buyer")), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sellerName").value("Shop shop"))
+                .andReturn();
+        for (MvcResult result : List.of(found, details)) {
+            assertThat(result.getResponse().getContentAsString())
+                    .doesNotContain(imei).doesNotContainIgnoringCase("imei").doesNotContain("0700000000");
+        }
+
+        assertThat(countFound(tag, "deviceType", "PHONE", "condition", "GOOD", "district", "GALLE",
+                "minPrice", "90000", "maxPrice", "90000", "minStorage", "256")).isEqualTo(1);
+        assertThat(countFound(tag, "deviceType", "LAPTOP")).isZero();
+        assertThat(countFound(tag, "condition", "FAIR")).isZero();
+        assertThat(countFound(tag, "district", "KANDY")).isZero();
+        assertThat(countFound(tag, "minPrice", "95000.01")).isZero();
+        assertThat(countFound(tag, "maxPrice", "89999.99")).isZero();
+        assertThat(countFound(tag, "minStorage", "257")).isZero();
+        assertThat(countFound(tag + " 100%")).isEqualTo(1);
+        assertThat(countFound(tag + "%other")).isZero();
+        assertThat(countFound(tag, "size", "1", "page", "1")).isEqualTo(2);
+
+        call(post("/api/v1/seller/listings/" + phoneId + "/pause"), seller, null).andExpect(status().isOk());
+        assertThat(countFound(tag)).isEqualTo(1);
+        mockMvc.perform(get("/api/v1/listings/" + phoneId)).andExpect(status().isNotFound());
+        // Nothing revokes an approval yet, so change it directly to prove search checks it.
+        jdbcTemplate.update("""
+                UPDATE seller_profiles SET status = 'REJECTED'
+                WHERE id = (SELECT seller_id FROM listings WHERE id = ?)""", phoneId);
+        assertThat(countFound(tag)).isZero();
+        mockMvc.perform(get("/api/v1/listings/" + dearerId)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void badSearchValuesAreRejectedWithoutInternalDetails() throws Exception {
+        for (String[] bad : List.of(
+                new String[] {"deviceType", "TABLET"}, new String[] {"minPrice", "cheap"},
+                new String[] {"page", "-1"}, new String[] {"size", "51"}, new String[] {"sort", "imei"},
+                new String[] {"q", "x".repeat(101)})) {
+            MvcResult result = mockMvc.perform(get("/api/v1/listings").param(bad[0], bad[1]))
+                    .andExpect(status().isBadRequest()).andReturn();
+            assertThat(result.getResponse().getContentAsString()).doesNotContain("com.devops", "java.");
+        }
+    }
+
+    @Test
     void databaseEnforcesListingRulesOnItsOwn() throws Exception {
         String seller = register(uniqueEmail("schema"));
         long sellerId = json(call(post("/api/v1/seller/profile"), seller, application("Schema Shop"))
@@ -300,6 +363,14 @@ class MarketplaceFlowIT extends MySqlIntegrationTest {
 
     private String sellerStatus(long id) {
         return jdbcTemplate.queryForObject("SELECT status FROM seller_profiles WHERE id = ?", String.class, id);
+    }
+
+    private int countFound(String text, String... filters) throws Exception {
+        MockHttpServletRequestBuilder search = get("/api/v1/listings").param("q", text);
+        for (int i = 0; i < filters.length; i += 2) {
+            search.param(filters[i], filters[i + 1]);
+        }
+        return json(mockMvc.perform(search).andExpect(status().isOk())).get("totalElements").asInt();
     }
 
     private String approvedSeller(String prefix) throws Exception {

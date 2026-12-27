@@ -3,6 +3,7 @@ package com.devops.store.listing;
 import java.math.BigDecimal;
 import java.time.Instant;
 
+import com.devops.store.seller.District;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
@@ -103,6 +104,70 @@ public final class ListingDtos {
                     listing.getStatus(),
                     listing.getCreatedAt(),
                     listing.getUpdatedAt()
+            );
+        }
+    }
+
+    public record ListingSearchRequest(
+            @Size(max = 100, message = "Search text must be at most 100 characters")
+            String q,
+            DeviceType deviceType,
+            ItemCondition condition,
+            District district,
+            BigDecimal minPrice,
+            BigDecimal maxPrice,
+            Integer minStorage,
+            String sort,
+
+            @Min(value = 0, message = "Page index must be 0 or greater")
+            Integer page,
+
+            @Min(value = 1, message = "Page size must be 1 to 50")
+            @Max(value = 50, message = "Page size must be 1 to 50")
+            Integer size
+    ) {
+        public ListingSearchRequest {
+            q = trim(q);
+            sort = sort == null || sort.isBlank() ? "newest" : sort;
+            page = page == null ? 0 : page;
+            size = size == null ? 12 : size;
+        }
+    }
+
+    /**
+     * What buyers see. It leaves out the IMEI completely: the first 8 digits only identify the model, so
+     * showing even the last few would let someone work out the rest.
+     */
+    public record PublicListingResponse(
+            Long id,
+            DeviceType deviceType,
+            String title,
+            String brand,
+            String model,
+            String description,
+            ItemCondition condition,
+            int storageGb,
+            Integer batteryHealth,
+            BigDecimal priceLkr,
+            String sellerName,
+            District sellerDistrict,
+            Instant createdAt
+    ) {
+        public static PublicListingResponse from(Listing listing) {
+            return new PublicListingResponse(
+                    listing.getId(),
+                    listing.getDeviceType(),
+                    listing.getTitle(),
+                    listing.getBrand(),
+                    listing.getModel(),
+                    listing.getDescription(),
+                    listing.getCondition(),
+                    listing.getStorageGb(),
+                    listing.getBatteryHealth(),
+                    listing.getPriceLkr(),
+                    listing.getSeller().getDisplayName(),
+                    listing.getSeller().getDistrict(),
+                    listing.getCreatedAt()
             );
         }
     }
