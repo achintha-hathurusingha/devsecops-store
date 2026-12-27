@@ -14,7 +14,7 @@ flowchart LR
 
 ## Layering & Modular Monolith Design
 
-Each domain module (`auth`, `catalog`, `cart`, `order`, `seller`, `admin`) follows a strict Controller -> Service -> Repository boundary:
+Each domain module (`auth`, `catalog`, `cart`, `order`, `seller`, `listing`, `admin`) follows a strict Controller -> Service -> Repository boundary:
 
 1. **Controllers**: Handle HTTP routing, Bean Validation (`@Valid`), OpenAPI annotations, and HTTP status codes.
 2. **Services**: Own transactional boundaries, authorization checks, concurrency locking/retries, audit logging, and cache recovery/invalidation.
@@ -56,7 +56,9 @@ Each domain module (`auth`, `catalog`, `cart`, `order`, `seller`, `admin`) follo
 
 - A seller profile belongs to one user account (`UNIQUE (user_id)`), so the same account can buy and sell and no new login role is needed. An administrator approves or rejects each application, but never their own.
 - Applying locks the `users` row and then reads the profile with `FOR UPDATE`, so a double click creates one application. Decisions lock the profile row, so two administrators cannot both decide.
-- `V5` also creates `listings` and `listing_photos`, whose code arrives in later merge requests. The database enforces these rules by itself: `active_imei` is a generated column with a unique key, so one phone cannot be in two active listings, and photo slots `0` to `4` with a size check allow at most five photos of 2 MB per listing.
+- Every query for managing a listing includes the seller's ID taken from the login, never from the request, so another seller's listing is simply not found. Changes lock the row first.
+- An IMEI needs 15 digits and a correct check digit. Only the owner's responses contain it, and errors never repeat it.
+- `V5` also creates `listing_photos`, whose code arrives in a later merge request. The database enforces these rules by itself: `active_imei` is a generated column with a unique key, so one phone cannot be in two active listings, and photo slots `0` to `4` with a size check allow at most five photos of 2 MB per listing.
 
 ## Redis Resilience & Caching Trade-Offs
 

@@ -8,16 +8,22 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import tools.jackson.databind.JsonNode;
@@ -27,6 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -148,13 +155,106 @@ class MarketplaceFlowIT extends MySqlIntegrationTest {
     }
 
     @Test
+    void sellerManagesTheirOwnListing() throws Exception {
+        String seller = approvedSeller("owner");
+        String imei = uniqueImei();
+
+        long id = json(call(post("/api/v1/seller/listings"), seller, phone("Galaxy S23", imei, "185000.50"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.imei").value(imei))).get("id").asLong();
+        call(put("/api/v1/seller/listings/" + id), seller, phone("Galaxy S23 Ultra", imei, "170000"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Galaxy S23 Ultra"));
+        call(post("/api/v1/seller/listings/" + id + "/pause"), seller, null)
+                .andExpect(jsonPath("$.status").value("PAUSED"));
+        call(post("/api/v1/seller/listings/" + id + "/resume"), seller, null)
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
+        call(get("/api/v1/seller/listings"), seller, null)
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.items[0].priceLkr").value(170000));
+
+        call(post("/api/v1/seller/listings"), seller, phone("Typing mistake", "490154203237519", "1000"))
+                .andExpect(status().isBadRequest());
+        call(post("/api/v1/seller/listings"), seller, phone("    a    ", uniqueImei(), "0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.title").exists())
+                .andExpect(jsonPath("$.fieldErrors.priceLkr").exists());
+    }
+
+    @Test
+    void nobodyElseCanSeeOrChangeAListing() throws Exception {
+        String owner = approvedSeller("victim");
+        String otherSeller = approvedSeller("attacker");
+        String imei = uniqueImei();
+        long id = json(call(post("/api/v1/seller/listings"), owner, phone("Not yours", imei, "90000"))
+                .andExpect(status().isCreated())).get("id").asLong();
+        String change = phone("Hijacked", uniqueImei(), "1");
+
+        // Another approved seller is told it does not exist, which gives nothing away.
+        call(get("/api/v1/seller/listings/" + id), otherSeller, null).andExpect(status().isNotFound());
+        call(put("/api/v1/seller/listings/" + id), otherSeller, change).andExpect(status().isNotFound());
+        call(post("/api/v1/seller/listings/" + id + "/pause"), otherSeller, null).andExpect(status().isNotFound());
+        call(post("/api/v1/seller/listings/" + id + "/resume"), otherSeller, null).andExpect(status().isNotFound());
+        call(get("/api/v1/seller/listings"), otherSeller, null).andExpect(jsonPath("$.totalElements").value(0));
+
+        String pending = register(uniqueEmail("pending"));
+        call(post("/api/v1/seller/profile"), pending, application("Not Approved")).andExpect(status().isCreated());
+        for (String token : List.of(pending, register(uniqueEmail("buyer")), loginAdmin())) {
+            call(get("/api/v1/seller/listings/" + id), token, null).andExpect(status().isForbidden());
+            call(post("/api/v1/seller/listings"), token, change).andExpect(status().isForbidden());
+            call(put("/api/v1/seller/listings/" + id), token, change).andExpect(status().isForbidden());
+            call(post("/api/v1/seller/listings/" + id + "/pause"), token, null).andExpect(status().isForbidden());
+        }
+        mockMvc.perform(put("/api/v1/seller/listings/" + id)
+                .contentType(MediaType.APPLICATION_JSON).content(change)).andExpect(status().isForbidden());
+
+        call(get("/api/v1/seller/listings/" + id), owner, null)
+                .andExpect(jsonPath("$.title").value("Not yours"))
+                .andExpect(jsonPath("$.imei").value(imei))
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
+    }
+
+    @Test
+    void onePhoneCannotBeInTwoActiveListings() throws Exception {
+        String first = approvedSeller("first");
+        String second = approvedSeller("second");
+        String imei = uniqueImei();
+        Logger rootLogger = (Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
+        ListAppender<ILoggingEvent> logs = new ListAppender<>();
+        logs.start();
+        rootLogger.addAppender(logs);
+
+        List<Integer> created = runSimultaneously(List.of(
+                () -> statusOf(post("/api/v1/seller/listings"), first, phone("Same phone", imei, "50000")),
+                () -> statusOf(post("/api/v1/seller/listings"), second, phone("Same phone", imei, "50000"))));
+        assertThat(created).containsExactlyInAnyOrder(201, 409);
+        String winner = created.get(0) == 201 ? first : second;
+        String loser = created.get(0) == 201 ? second : first;
+        long id = json(call(get("/api/v1/seller/listings"), winner, null)).get("items").get(0).get("id").asLong();
+
+        // Pausing frees the IMEI, and the paused listing cannot come back while the phone is listed elsewhere.
+        call(post("/api/v1/seller/listings/" + id + "/pause"), winner, null).andExpect(status().isOk());
+        call(post("/api/v1/seller/listings"), loser, phone("Same phone", imei, "50000"))
+                .andExpect(status().isCreated());
+        MvcResult blocked = call(post("/api/v1/seller/listings/" + id + "/resume"), winner, null)
+                .andExpect(status().isConflict()).andReturn();
+        assertThat(blocked.getResponse().getContentAsString()).doesNotContain(imei);
+        call(get("/api/v1/seller/listings/" + id), winner, null).andExpect(jsonPath("$.status").value("PAUSED"));
+
+        rootLogger.detachAppender(logs);
+        assertThat(List.copyOf(logs.list)).extracting(ILoggingEvent::getFormattedMessage)
+                .noneMatch(message -> message.contains(imei));
+    }
+
+    @Test
     void databaseEnforcesListingRulesOnItsOwn() throws Exception {
         String seller = register(uniqueEmail("schema"));
         long sellerId = json(call(post("/api/v1/seller/profile"), seller, application("Schema Shop"))
                 .andExpect(status().isCreated())).get("id").asLong();
         long otherSellerId = json(call(post("/api/v1/seller/profile"), register(uniqueEmail("schema2")),
                 application("Other Schema Shop")).andExpect(status().isCreated())).get("id").asLong();
-        String imei = String.format("%015d", UUID.randomUUID().getMostSignificantBits() >>> 16);
+        String imei = uniqueImei();
 
         insertListing(sellerId, "PHONE", imei, "ACTIVE");
         insertListing(sellerId, "PHONE", imei, "PAUSED");
@@ -200,6 +300,31 @@ class MarketplaceFlowIT extends MySqlIntegrationTest {
 
     private String sellerStatus(long id) {
         return jdbcTemplate.queryForObject("SELECT status FROM seller_profiles WHERE id = ?", String.class, id);
+    }
+
+    private String approvedSeller(String prefix) throws Exception {
+        String token = register(uniqueEmail(prefix));
+        long id = json(call(post("/api/v1/seller/profile"), token, application("Shop " + prefix))
+                .andExpect(status().isCreated())).get("id").asLong();
+        call(post("/api/v1/admin/sellers/" + id + "/approve"), loginAdmin(), null).andExpect(status().isOk());
+        return token;
+    }
+
+    /** Fourteen random digits plus the check digit that makes them a valid IMEI. */
+    private String uniqueImei() {
+        String digits = "35" + String.format("%012d", ThreadLocalRandom.current().nextLong(1_000_000_000_000L));
+        int sum = 0;
+        for (int i = 0; i < digits.length(); i++) {
+            int digit = (digits.charAt(i) - '0') * (i % 2 == 1 ? 2 : 1);
+            sum += digit / 10 + digit % 10;
+        }
+        return digits + (10 - sum % 10) % 10;
+    }
+
+    private String phone(String title, String imei, String price) {
+        return "{\"deviceType\":\"PHONE\",\"title\":\"" + title + "\",\"brand\":\"Samsung\",\"model\":\"S23\","
+                + "\"description\":\"Made-up listing for tests\",\"condition\":\"GOOD\",\"storageGb\":256,"
+                + "\"batteryHealth\":91,\"imei\":\"" + imei + "\",\"priceLkr\":" + price + "}";
     }
 
     private String application(String displayName) {

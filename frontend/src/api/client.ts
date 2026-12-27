@@ -4,6 +4,8 @@ import type {
   AuthResponse,
   CartResponse,
   Category,
+  ListingPayload,
+  MyListing,
   Order,
   OrderStatus,
   PagedResponse,
@@ -152,6 +154,20 @@ export const api = {
   getSellerProfile: (token: string) => request<SellerProfile>('/api/v1/seller/profile', {}, token),
   applyAsSeller: (token: string, payload: SellerApplicationPayload) =>
     request<SellerProfile>('/api/v1/seller/profile', { method: 'POST', body: JSON.stringify(payload) }, token),
+
+  // The seller's own listings
+  listMyListings: (token: string, page: number, size: number) =>
+    request<PagedResponse<MyListing>>(`/api/v1/seller/listings?page=${page}&size=${size}`, {}, token),
+  getMyListing: (token: string, id: number) =>
+    request<MyListing>(`/api/v1/seller/listings/${id}`, {}, token),
+  createListing: (token: string, payload: ListingPayload) =>
+    request<MyListing>('/api/v1/seller/listings', { method: 'POST', body: JSON.stringify(payload) }, token),
+  updateListing: (token: string, id: number, payload: ListingPayload) =>
+    request<MyListing>(`/api/v1/seller/listings/${id}`, { method: 'PUT', body: JSON.stringify(payload) }, token),
+  pauseListing: (token: string, id: number) =>
+    request<MyListing>(`/api/v1/seller/listings/${id}/pause`, { method: 'POST' }, token),
+  resumeListing: (token: string, id: number) =>
+    request<MyListing>(`/api/v1/seller/listings/${id}/resume`, { method: 'POST' }, token),
 
   // Admin
   adminListSellers: (token: string, params: { status?: SellerStatus; page: number; size: number }) => {

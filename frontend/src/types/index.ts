@@ -175,3 +175,33 @@ export interface SellerReview {
   applicantEmail: string;
   profile: SellerProfile;
 }
+
+export type DeviceType = 'PHONE' | 'LAPTOP';
+
+export const ITEM_CONDITIONS = ['LIKE_NEW', 'GOOD', 'FAIR', 'FOR_PARTS'] as const;
+
+export type ItemCondition = (typeof ITEM_CONDITIONS)[number];
+
+export type ListingStatus = 'ACTIVE' | 'PAUSED';
+
+export interface ListingPayload {
+  deviceType: DeviceType;
+  title: string;
+  brand: string;
+  model: string;
+  description: string;
+  condition: ItemCondition;
+  storageGb: number;
+  batteryHealth: number | null;
+  /** Phones only. Laptops must send null. */
+  imei: string | null;
+  priceLkr: number;
+}
+
+/** A listing as its owner sees it, including the full IMEI. */
+export interface MyListing extends ListingPayload {
+  id: number;
+  status: ListingStatus;
+  createdAt: string;
+  updatedAt: string;
+}

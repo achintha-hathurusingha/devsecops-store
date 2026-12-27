@@ -86,8 +86,16 @@ export function SellPage() {
         <StatusCard
           icon={<BadgeCheck className="h-6 w-6 text-emerald-600" />}
           title="You are an approved seller"
-          text="Creating listings is coming in the next update."
+          text="You can now list phones and laptops for sale."
           profile={profile}
+          action={
+            <Link
+              to="/sell/listings"
+              className="mt-6 inline-block rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
+            >
+              Manage my listings
+            </Link>
+          }
         />
       )}
       {(!profile || profile.status === 'REJECTED') && (
@@ -102,9 +110,10 @@ interface StatusCardProps {
   title: string;
   text: string;
   profile: SellerProfile;
+  action?: ReactNode;
 }
 
-function StatusCard({ icon, title, text, profile }: Readonly<StatusCardProps>) {
+function StatusCard({ icon, title, text, profile, action }: Readonly<StatusCardProps>) {
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
       <div className="flex items-center gap-3">
@@ -122,6 +131,7 @@ function StatusCard({ icon, title, text, profile }: Readonly<StatusCardProps>) {
         <dt className="text-slate-500">Introduction</dt>
         <dd className="col-span-2 whitespace-pre-line break-words text-slate-900">{profile.bio}</dd>
       </dl>
+      {action}
     </section>
   );
 }

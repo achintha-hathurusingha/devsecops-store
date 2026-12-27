@@ -99,6 +99,7 @@ describe('SellPage', () => {
     renderPage();
 
     expect(await screen.findByRole('heading', { name: /approved seller/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /manage my listings/i })).toHaveAttribute('href', '/sell/listings');
     expect(screen.queryByRole('button', { name: /send application/i })).not.toBeInTheDocument();
   });
 
