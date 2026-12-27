@@ -122,3 +122,56 @@ export interface ApiErrorBody {
   correlationId?: string;
   fieldErrors?: Record<string, string>;
 }
+
+export const DISTRICTS = [
+  'AMPARA',
+  'ANURADHAPURA',
+  'BADULLA',
+  'BATTICALOA',
+  'COLOMBO',
+  'GALLE',
+  'GAMPAHA',
+  'HAMBANTOTA',
+  'JAFFNA',
+  'KALUTARA',
+  'KANDY',
+  'KEGALLE',
+  'KILINOCHCHI',
+  'KURUNEGALA',
+  'MANNAR',
+  'MATALE',
+  'MATARA',
+  'MONARAGALA',
+  'MULLAITIVU',
+  'NUWARA_ELIYA',
+  'POLONNARUWA',
+  'PUTTALAM',
+  'RATNAPURA',
+  'TRINCOMALEE',
+  'VAVUNIYA',
+] as const;
+
+export type District = (typeof DISTRICTS)[number];
+
+export type SellerStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export interface SellerApplicationPayload {
+  displayName: string;
+  district: District;
+  phone: string;
+  bio: string;
+}
+
+export interface SellerProfile extends SellerApplicationPayload {
+  id: number;
+  status: SellerStatus;
+  rejectionReason: string | null;
+  submittedAt: string;
+  decidedAt: string | null;
+}
+
+export interface SellerReview {
+  applicantName: string;
+  applicantEmail: string;
+  profile: SellerProfile;
+}

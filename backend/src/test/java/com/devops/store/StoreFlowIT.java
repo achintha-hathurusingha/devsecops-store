@@ -22,25 +22,15 @@ import javax.sql.DataSource;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.availability.AvailabilityChangeEvent;
 import org.springframework.boot.availability.ReadinessState;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.ApplicationContext;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
-import org.testcontainers.mysql.MySQLContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -54,43 +44,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
-@AutoConfigureMockMvc
-@Import(StoreFlowIT.LocalMySqlConfig.class)
-class StoreFlowIT {
-
-    @TestConfiguration(proxyBeanMethods = false)
-    @ConditionalOnProperty(
-            name = "store.it.external",
-            havingValue = "false",
-            matchIfMissing = true
-    )
-    static class LocalMySqlConfig {
-
-        @Bean
-        @ServiceConnection
-        MySQLContainer mysql() {
-            return new MySQLContainer("mysql:8.4")
-                    .withDatabaseName("devops_store_test")
-                    .withUsername("test_user")
-                    .withPassword("test_pass");
-        }
-    }
-
-    @DynamicPropertySource
-    static void configureProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.cache.type", () -> "simple");
-        registry.add("management.health.redis.enabled", () -> "false");
-        registry.add("app.jwt.secret", () -> "integration-test-jwt-secret-key-at-least-32-bytes");
-        registry.add("app.seed.enabled", () -> "true");
-        registry.add("app.seed.admin-email", () -> "admin@devopsstore.local");
-        registry.add("app.seed.admin-password", () -> "AdminTestPass123!");
-        registry.add("app.seed.customer-email", () -> "customer@devopsstore.local");
-        registry.add("app.seed.customer-password", () -> "CustomerTestPass123!");
-        registry.add("app.scheduling.enabled", () -> "false");
-        registry.add("app.release.environment", () -> "integration-test");
-        registry.add("app.release.commit", () -> "it-commit-sha");
-    }
+class StoreFlowIT extends MySqlIntegrationTest {
 
     @Autowired
     private MockMvc mockMvc;

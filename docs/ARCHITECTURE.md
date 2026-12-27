@@ -8,13 +8,13 @@ Modern DevOps Store is a containerized 3-tier e-commerce platform built as a **m
 flowchart LR
     Browser["Browser / Playwright E2E"] --> Nginx["Frontend Container (Nginx + React SPA)"]
     Nginx -->|/api, /actuator, /swagger-ui| Backend["Backend Container (Spring Boot 4 / Java 21)"]
-    Backend --> MySQL[("MySQL 8.4 + Flyway V1-V4")]
+    Backend --> MySQL[("MySQL 8.4 + Flyway V1-V5")]
     Backend --> Redis[("Redis / Valkey 8 Cache")]
 ```
 
 ## Layering & Modular Monolith Design
 
-Each domain module (`auth`, `catalog`, `cart`, `order`, `admin`) follows a strict Controller -> Service -> Repository boundary:
+Each domain module (`auth`, `catalog`, `cart`, `order`, `seller`, `admin`) follows a strict Controller -> Service -> Repository boundary:
 
 1. **Controllers**: Handle HTTP routing, Bean Validation (`@Valid`), OpenAPI annotations, and HTTP status codes.
 2. **Services**: Own transactional boundaries, authorization checks, concurrency locking/retries, audit logging, and cache recovery/invalidation.
@@ -27,7 +27,7 @@ Each domain module (`auth`, `catalog`, `cart`, `order`, `admin`) follows a stric
 - **Password Hashing**: `BCryptPasswordEncoder(12)` for all user accounts.
 - **Role-Based Access Control (RBAC)**:
   - Public: `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `GET /api/v1/products/**`, `GET /api/v1/categories/**`, `/actuator/health/**`, `/actuator/info`, `/v3/api-docs/**`, `/swagger-ui/**` (Swagger disabled in `prod`).
-  - Authenticated (`CUSTOMER` / `ADMIN`): `/api/v1/auth/me`, `/api/v1/cart/**`, `/api/v1/orders/**`.
+  - Authenticated (`CUSTOMER` / `ADMIN`): `/api/v1/auth/me`, `/api/v1/cart/**`, `/api/v1/orders/**`, `/api/v1/seller/**`.
   - Administrator (`ROLE_ADMIN` enforced at both `SecurityFilterChain` and `@PreAuthorize`): `/api/v1/admin/**` (including `/api/v1/admin/audit-logs`), `/actuator/metrics/**`.
 - **Forwarded-Header Trust & Proxy Restrictions**:
   - `server.forward-headers-strategy` defaults to **`none`** in `application.yml` and `application-local.yml` so untrusted `X-Forwarded-For` / `X-Forwarded-Proto` headers are ignored unless explicitly enabled.
@@ -52,6 +52,12 @@ Each domain module (`auth`, `catalog`, `cart`, `order`, `admin`) follows a stric
   - Order creation, stock deduction, cart clear, and `COMPLETED` idempotency persistence commit atomically in one transaction.
   - Retention cleanup: `@Scheduled` `purgeExpiredIdempotencyKeys()` prunes records older than `IDEMPOTENCY_TTL_HOURS` (default `24h`).
 
+## Sellers and Listings (Marketplace Phase 1)
+
+- A seller profile belongs to one user account (`UNIQUE (user_id)`), so the same account can buy and sell and no new login role is needed. An administrator approves or rejects each application, but never their own.
+- Applying locks the `users` row and then reads the profile with `FOR UPDATE`, so a double click creates one application. Decisions lock the profile row, so two administrators cannot both decide.
+- `V5` also creates `listings` and `listing_photos`, whose code arrives in later merge requests. The database enforces these rules by itself: `active_imei` is a generated column with a unique key, so one phone cannot be in two active listings, and photo slots `0` to `4` with a size check allow at most five photos of 2 MB per listing.
+
 ## Redis Resilience & Caching Trade-Offs
 
 - **Explicit Bounded TTLs**: `categories` defaults to `5m` (`CACHE_CATEGORIES_TTL`) and `products` defaults to `60s` (`CACHE_PRODUCTS_TTL`) to bound stale data lifetime.
@@ -62,7 +68,7 @@ Each domain module (`auth`, `catalog`, `cart`, `order`, `admin`) follows a stric
 
 ## Admin Audit Logging & Data Minimization
 
-- Every admin mutation (`PRODUCT_CREATED`, `PRODUCT_UPDATED`, `PRODUCT_STOCK_UPDATED`, `PRODUCT_FEATURED_TOGGLED`, `ORDER_STATUS_UPDATED`) writes to `admin_audit_logs` inside the **same DB transaction** as the mutation.
+- Every admin mutation (`PRODUCT_CREATED`, `PRODUCT_UPDATED`, `PRODUCT_STOCK_UPDATED`, `PRODUCT_FEATURED_TOGGLED`, `ORDER_STATUS_UPDATED`, `SELLER_APPROVED`, `SELLER_REJECTED`) writes to `admin_audit_logs` inside the **same DB transaction** as the mutation.
 - Captures `actor_email`, `action`, `entity_type`, `entity_id`, `correlation_id`, sanitized `details` (<= 500 chars, newlines stripped, never credentials/tokens/shipping addresses), and `created_at`.
 - Retention cleanup: `@Scheduled` `purgeExpiredAuditLogs()` removes entries older than `AUDIT_RETENTION_DAYS` (default `90`).
 
@@ -86,4 +92,4 @@ Reserve headroom above peak surge connections for Flyway, monitoring, and admin 
 - **Release Identification**: `spring-boot:build-info` + `ReleaseInfoContributor` expose safe metadata (`name`, `environment`, `version`, `commit`) at `/actuator/info` with `management.info.env.enabled=false`.
 - **Custom Micrometer Metrics**: `store.checkout.success`, `store.checkout.failure`, `store.checkout.db_retry`, `store.checkout.db_retry_exhausted`, `store.checkout.idempotent_replay`, `store.checkout.idempotent_conflict`, `store.cache.errors`, `store.cache.recovery_clear`, `store.admin.audit.events`.
 
-See [ROLLING_DEPLOYMENT_AND_MIGRATIONS.md](ROLLING_DEPLOYMENT_AND_MIGRATIONS.md) for expand-only V3/V4 migration safety, mixed-version `@Version` considerations, and rollback procedures.
+See [ROLLING_DEPLOYMENT_AND_MIGRATIONS.md](ROLLING_DEPLOYMENT_AND_MIGRATIONS.md) for expand-only V3 to V5 migration safety, mixed-version `@Version` considerations, and rollback procedures.

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { History, Package, PlusCircle, ShieldAlert, Star } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -186,6 +187,12 @@ export function AdminDashboardPage() {
           <h1 className="text-2xl font-bold text-slate-900">Admin Operations Dashboard</h1>
           <p className="text-sm text-slate-500">Inventory control and order fulfillment</p>
         </div>
+        <Link
+          to="/admin/sellers"
+          className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50"
+        >
+          Seller applications
+        </Link>
       </div>
 
       {message && (

@@ -3,9 +3,11 @@ import { Navbar } from './components/Navbar';
 import { AuthProvider } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
+import { AdminSellersPage } from './pages/AdminSellersPage';
 import { AuthPage } from './pages/AuthPage';
 import { CartCheckoutPage } from './pages/CartCheckoutPage';
 import { OrdersPage } from './pages/OrdersPage';
+import { SellPage } from './pages/SellPage';
 import { StorefrontPage } from './pages/StorefrontPage';
 
 export function App() {
@@ -21,7 +23,9 @@ export function App() {
                 <Route path="/auth" element={<AuthPage />} />
                 <Route path="/cart" element={<CartCheckoutPage />} />
                 <Route path="/orders" element={<OrdersPage />} />
+                <Route path="/sell" element={<SellPage />} />
                 <Route path="/admin" element={<AdminDashboardPage />} />
+                <Route path="/admin/sellers" element={<AdminSellersPage />} />
               </Routes>
             </main>
           </div>
