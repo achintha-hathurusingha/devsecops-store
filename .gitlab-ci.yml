@@ -385,6 +385,59 @@ secret-detection:
     - mkdir -p "$XDG_RUNTIME_DIR" images
     - chmod 700 "$XDG_RUNTIME_DIR"
 
+# Builds the patched MySQL image and stores it in this project's registry. To start it, run a new
+# pipeline on a protected branch with the variable BUILD_MYSQL_IMAGE=true, then copy the printed digest
+# to integration-backend, scan-runtime-dependencies and scripts/ci/evaluate-runtime-deps.py.
+# The job is absent from normal pipelines because VM 209 checks the job list of main pipelines.
+# Nothing uses a new image until that digest is committed and passes scan-runtime-dependencies.
+build-mysql-image:
+  extends: .buildkit-common
+
+  needs: []
+
+  interruptible: false
+
+  rules:
+    - if: '$BUILD_MYSQL_IMAGE == "true" && $CI_COMMIT_REF_PROTECTED == "true"'
+
+  script:
+    - |
+      set -eu
+      export DOCKER_CONFIG=/tmp/registry-auth
+      mkdir -p "$DOCKER_CONFIG"
+      chmod 700 "$DOCKER_CONFIG"
+      trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+      auth=$(printf '%s:%s' "$CI_REGISTRY_USER" "$CI_REGISTRY_PASSWORD" | base64 | tr -d '\n')
+      printf '{"auths":{"%s":{"auth":"%s"}}}' "$CI_REGISTRY" "$auth" > "$DOCKER_CONFIG/config.json"
+
+      image="$CI_REGISTRY_IMAGE/mysql:8.4.13.1-p$CI_PIPELINE_ID"
+      buildctl-daemonless.sh build \
+        --progress plain \
+        --frontend dockerfile.v0 \
+        --local context=database/mysql \
+        --local dockerfile=database/mysql \
+        --opt platform=linux/amd64 \
+        --no-cache \
+        --opt build-arg:HTTP_PROXY="${HTTP_PROXY:-}" \
+        --opt build-arg:HTTPS_PROXY="${HTTPS_PROXY:-}" \
+        --opt build-arg:NO_PROXY="${NO_PROXY:-}" \
+        --opt build-arg:http_proxy="${http_proxy:-}" \
+        --opt build-arg:https_proxy="${https_proxy:-}" \
+        --opt build-arg:no_proxy="${no_proxy:-}" \
+        --metadata-file images/mysql-metadata.json \
+        --output "type=image,name=$image,push=true"
+
+      digest=$(grep -o '"containerimage.digest": *"sha256:[0-9a-f]\{64\}"' images/mysql-metadata.json | grep -o 'sha256:[0-9a-f]\{64\}')
+      test -n "$digest"
+      echo "Pushed $image"
+      echo "MYSQL_IMAGE_DIGEST=$digest"
+
+  artifacts:
+    when: on_success
+    paths:
+      - images/mysql-metadata.json
+    expire_in: 30 days
+
 package-backend:
   extends: .buildkit-common
 
