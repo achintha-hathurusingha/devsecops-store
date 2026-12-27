@@ -1,3 +1,6 @@
+# Scheduled pipelines only look for newly published vulnerabilities and secrets. They build the current
+# code and scan it, its images and the database and cache images. MySQL tests, SonarQube, staging and
+# release verification are skipped: the code has not changed, and VM 209 accepts only push pipelines.
 stages:
   - build
   - integration
@@ -88,6 +91,11 @@ integration-backend:
   needs:
     - build-backend
 
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      when: never
+    - if: '$CI_COMMIT_BRANCH || $CI_COMMIT_TAG'
+
   services:
     # Built by build-mysql-image from database/mysql/Dockerfile.
     - name: registry.gitlab.com/devops-labs5553649/p01-java-aws-3tier/java-login-app/mysql@sha256:879fed542bbb81146e8f1e24c0cabc90a0f44602b3c0ea33659bc9cf3345972e
@@ -166,6 +174,8 @@ integration-backend:
   allow_failure: false
 
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      when: never
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
 
 sonar-backend:
@@ -957,6 +967,8 @@ testing-connectivity:
     GIT_STRATEGY: none
 
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      when: never
     - if: '$CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       needs:
         - job: build-backend
@@ -1260,6 +1272,8 @@ verify-release:
     entrypoint: [""]
 
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      when: never
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       needs:
         - job: build-backend
