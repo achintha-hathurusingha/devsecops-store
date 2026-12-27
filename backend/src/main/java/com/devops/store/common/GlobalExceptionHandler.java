@@ -69,7 +69,8 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiError> handleValidation(MethodArgumentNotValidException ex, HttpServletRequest request) {
         Map<String, String> fields = new LinkedHashMap<>();
         for (FieldError fe : ex.getBindingResult().getFieldErrors()) {
-            fields.put(fe.getField(), fe.getDefaultMessage());
+            // Spring's own text for a value of the wrong type names internal classes.
+            fields.put(fe.getField(), fe.isBindingFailure() ? "Invalid value" : fe.getDefaultMessage());
         }
         ApiError error = new ApiError(
                 Instant.now(),

@@ -205,3 +205,26 @@ export interface MyListing extends ListingPayload {
   createdAt: string;
   updatedAt: string;
 }
+
+/** A listing as buyers see it. It never contains any part of the IMEI. */
+export interface PublicListing extends Omit<ListingPayload, 'imei'> {
+  id: number;
+  sellerName: string;
+  sellerDistrict: District;
+  createdAt: string;
+}
+
+export type ListingSortOption = 'newest' | 'price_asc' | 'price_desc';
+
+export interface ListingSearchParams {
+  q?: string;
+  deviceType?: DeviceType;
+  condition?: ItemCondition;
+  district?: District;
+  minPrice?: string;
+  maxPrice?: string;
+  minStorage?: string;
+  sort: ListingSortOption;
+  page: number;
+  size: number;
+}
