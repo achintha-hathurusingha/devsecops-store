@@ -1,57 +1,57 @@
 # Move VM 209 to the patched MySQL and Valkey images
 
-VM 209 keeps its own copy of the approved images. Until it matches CI, it rejects every release. Do this just before merging the branch that pins the new images.
+VM 209 keeps its own copy of the approved images. Until it matches CI, it rejects every release. Do steps 1 to 4 just before merging the branch that pins the new images, while no `main` pipeline is running.
 
-| Service | New image |
+`scripts/ops/vm209-switch-database-images.py` makes all the edits. It changes five files, and only if each one is exactly as expected:
+
+| File | Change |
 |---|---|
-| MySQL | `registry.gitlab.com/devops-labs5553649/p01-java-aws-3tier/java-login-app/mysql@sha256:879fed542bbb81146e8f1e24c0cabc90a0f44602b3c0ea33659bc9cf3345972e` |
-| Valkey | `valkey/valkey@sha256:082126f460d612af52b7266ca1b20e870a2f03487c680fabd1d6c053f6d2d6b1` |
+| `gitlab-testing-dep-policy.py` | New digests and no accepted vulnerabilities, identical to `scripts/ci/evaluate-runtime-deps.py` |
+| `gitlab-testing-live-run.py` | Looks for the private image without adding `docker.io/` in front |
+| `runtime.compose.yaml` | New images, and no `--partial-revokes=ON` |
+| `generate-secrets.py` | Database secrets belong to user 999 instead of 1001 |
+| `verify-runtime.py` | Expects user 999, and checks the schema grant as described below |
 
-The VM's own files are not in this repository, so steps 2 to 4 describe what to change rather than giving exact edits. Run everything as root on VM 209, and only while no pipeline is running.
+**Why `--partial-revokes=ON` goes:** `_` is a wildcard in a schema grant. Percona's setup relied on that option to turn wildcards off. The official image escapes the `_` instead, and with the option on, the escaped name matches nothing. `verify-runtime.py` accepts either safe combination and rejects the others.
 
-## 1. Find every place that names the old images
+## 1. Create a deploy token
 
-This only reads files.
+In GitLab, open Settings > Repository > Deploy tokens. Create a token with only the `read_registry` scope and an expiry date of tomorrow.
 
-```bash
-grep -rnE "b07e51c6|bed06242|percona|partial-revokes|1001" /usr/local/sbin /opt/gitlab-testing-runtime --include='*.py' --include='*.yaml' --include='*.yml' --include='*.sh'
-docker image ls --digests | grep -E "percona|valkey"
+## 2. Copy the script to the VM
+
+From the repository folder on the laptop:
+
+```powershell
+scp -i $HOME\.ssh\id_rsa_gpu scripts/ops/vm209-switch-database-images.py rocky@10.8.158.62:
 ```
 
-## 2. Back up, then update the policy
+## 3. Pull the images on the VM
 
-Back up each file from step 1 with `cp -a FILE FILE.before-mysql`. Then make `/usr/local/sbin/gitlab-testing-dep-policy.py` match `scripts/ci/evaluate-runtime-deps.py` in this repository: the same repositories and digests, and an empty `entries` list.
-
-## 3. Update the Compose file
-
-- Replace both image references with the ones above.
-- Remove `--partial-revokes=ON`. The official image already escapes `_` in the schema grant. With this option on, the escaped name matches nothing and the app user loses access to its database.
-- The database user ID changes from `1001` to `999`. Update any `user:`, `tmpfs` or volume ownership setting that uses `1001` for the database. Do not change `1001` where it refers to the `deployer` account.
-- Keep `cap_drop: [ALL]`. The new image was tested with all capabilities dropped.
-
-## 4. Allow the VM to pull the private MySQL image
-
-In GitLab, open Settings > Repository > Deploy tokens and create a token with only the `read_registry` scope and an expiry date. Then on the VM:
+Paste the token only at the password prompt. The tests never pull images, so log out afterwards to remove the stored token.
 
 ```bash
-docker login registry.gitlab.com -u DEPLOY_TOKEN_USERNAME
-docker pull registry.gitlab.com/devops-labs5553649/p01-java-aws-3tier/java-login-app/mysql@sha256:879fed542bbb81146e8f1e24c0cabc90a0f44602b3c0ea33659bc9cf3345972e
-docker pull valkey/valkey@sha256:082126f460d612af52b7266ca1b20e870a2f03487c680fabd1d6c053f6d2d6b1
+sudo docker login registry.gitlab.com -u DEPLOY_TOKEN_USERNAME
+sudo docker pull registry.gitlab.com/devops-labs5553649/p01-java-aws-3tier/java-login-app/mysql@sha256:879fed542bbb81146e8f1e24c0cabc90a0f44602b3c0ea33659bc9cf3345972e
+sudo docker pull valkey/valkey@sha256:082126f460d612af52b7266ca1b20e870a2f03487c680fabd1d6c053f6d2d6b1
+sudo docker logout registry.gitlab.com
 ```
 
-Paste the token only at the password prompt, never on the command line. Docker stores it in `/root/.docker/config.json`, so check that only root can read that file. If the executor uses its own `DOCKER_CONFIG`, log in with that setting.
-
-## 5. Check before merging
+## 4. Check, then apply
 
 ```bash
-grep -rnE "b07e51c6|bed06242|percona" /usr/local/sbin /opt/gitlab-testing-runtime --exclude='*.before-mysql'
-docker run --rm --entrypoint mysqld registry.gitlab.com/devops-labs5553649/p01-java-aws-3tier/java-login-app/mysql@sha256:879fed542bbb81146e8f1e24c0cabc90a0f44602b3c0ea33659bc9cf3345972e --version
+sudo python3 -I vm209-switch-database-images.py check
+sudo python3 -I vm209-switch-database-images.py apply
 ```
 
-The first command should print nothing. The second should print `Ver 8.4.13`.
+`check` prints every change and writes nothing. `apply` saves the originals in `/root/vm209-db-image-switch-backup` first.
 
-If `install.py` checks file hashes, regenerate its manifest or it will report these edits as tampering.
+Then merge the branch and watch `scan-runtime-dependencies` and `testing-connectivity` on `main`.
 
 ## Undo
 
-Restore the `.before-mysql` copies. The old images still work, but `scan-runtime-dependencies` rejects them.
+```bash
+sudo python3 -I vm209-switch-database-images.py undo
+```
+
+This restores the originals. Revert the merge as well, because VM 209 and CI must name the same images.
