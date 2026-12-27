@@ -23,7 +23,7 @@ Each domain module (`auth`, `catalog`, `cart`, `order`, `admin`) follows a stric
 
 ## Security Design
 
-- **Stateless JWT Authentication**: Signed with HMAC-SHA256 using `JWT_SECRET` (enforced >= 32 bytes at startup).
+- **Stateless JWT Authentication**: Signed with HMAC using `JWT_SECRET` (enforced >= 32 bytes at startup). The secret length selects HS256, HS384 (48+ bytes) or HS512 (64+ bytes).
 - **Password Hashing**: `BCryptPasswordEncoder(12)` for all user accounts.
 - **Role-Based Access Control (RBAC)**:
   - Public: `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `GET /api/v1/products/**`, `GET /api/v1/categories/**`, `/actuator/health/**`, `/actuator/info`, `/v3/api-docs/**`, `/swagger-ui/**` (Swagger disabled in `prod`).

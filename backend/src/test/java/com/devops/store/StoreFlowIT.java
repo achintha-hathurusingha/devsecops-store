@@ -19,8 +19,6 @@ import java.util.concurrent.TimeoutException;
 
 import javax.sql.DataSource;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,6 +41,8 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.testcontainers.mysql.MySQLContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -189,7 +189,7 @@ class StoreFlowIT {
 
         JsonNode orderJson = objectMapper.readTree(checkoutRes.getResponse().getContentAsString());
         long orderId = orderJson.get("id").asLong();
-        String orderNumber = orderJson.get("orderNumber").asText();
+        String orderNumber = orderJson.get("orderNumber").asString();
         assertThat(orderNumber).startsWith("ORD-");
 
         mockMvc.perform(get("/api/v1/products/" + productId))
@@ -298,7 +298,7 @@ class StoreFlowIT {
                         .content("{\"shippingAddress\":\"100 Cloud Ave\",\"cartSignature\":\"" + cartSig + "\"}"))
                 .andExpect(status().isCreated())
                 .andReturn();
-        String orderNumber = objectMapper.readTree(first.getResponse().getContentAsString()).get("orderNumber").asText();
+        String orderNumber = objectMapper.readTree(first.getResponse().getContentAsString()).get("orderNumber").asString();
 
         // 2. Retry after cart cleared WITH cartSignature -> 200 OK replayed
         mockMvc.perform(post("/api/v1/orders/checkout")
@@ -629,7 +629,7 @@ class StoreFlowIT {
                         .content("{\"fullName\":\"" + name + "\",\"email\":\"" + email + "\",\"password\":\"StrongPass123!\"}"))
                 .andExpect(status().isCreated())
                 .andReturn();
-        return objectMapper.readTree(res.getResponse().getContentAsString()).get("token").asText();
+        return objectMapper.readTree(res.getResponse().getContentAsString()).get("token").asString();
     }
 
     private String loginAdmin() throws Exception {
@@ -638,7 +638,7 @@ class StoreFlowIT {
                         .content("{\"email\":\"admin@devopsstore.local\",\"password\":\"AdminTestPass123!\"}"))
                 .andExpect(status().isOk())
                 .andReturn();
-        return objectMapper.readTree(res.getResponse().getContentAsString()).get("token").asText();
+        return objectMapper.readTree(res.getResponse().getContentAsString()).get("token").asString();
     }
 
     private long createTestProduct(String adminToken, String sku, String name, BigDecimal price, int stock) throws Exception {
@@ -663,7 +663,7 @@ class StoreFlowIT {
                         .content("{\"productId\":" + productId + ",\"quantity\":" + quantity + "}"))
                 .andExpect(status().isOk())
                 .andReturn();
-        return objectMapper.readTree(res.getResponse().getContentAsString()).get("cartSignature").asText();
+        return objectMapper.readTree(res.getResponse().getContentAsString()).get("cartSignature").asString();
     }
 
     private int fireCheckout(

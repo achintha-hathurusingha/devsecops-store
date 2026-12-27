@@ -1,12 +1,20 @@
 package com.devops.store.security;
 
 import java.security.SecureRandom;
+import java.time.Instant;
+import java.util.Date;
 import java.util.HexFormat;
 import java.util.Optional;
 
 import com.devops.store.auth.Role;
 import com.devops.store.auth.User;
 import com.devops.store.auth.UserRepository;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.MACSigner;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.PlainJWT;
+import com.nimbusds.jwt.SignedJWT;
 import jakarta.servlet.FilterChain;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -62,9 +70,51 @@ class SecurityComponentsTest {
         assertThat(jwtService.extractEmail(token)).isEqualTo("ada@devopsstore.local");
         assertThat(jwtService.isValid("invalid.token.value")).isFalse();
 
-        JwtService expiredService = new JwtService(TEST_SIGNING_KEY, -1000);
-        String expired = expiredService.generateToken(user);
-        assertThat(jwtService.isValid(expired)).isFalse();
+        JwtService otherKey = new JwtService(generateEphemeralTestKey(), 60000);
+        assertThat(jwtService.isValid(otherKey.generateToken(user))).isFalse();
+    }
+
+    @Test
+    void jwtServiceAcceptsExistingTokensAndRejectsExpiredUnsignedOrDowngradedOnes() throws Exception {
+        JwtService jwtService = new JwtService(TEST_SIGNING_KEY, 60000);
+        Instant now = Instant.now();
+
+        // The 64-byte test secret means HS512, which is also what jjwt used for it.
+        assertThat(jwtService.isValid(signed(JWSAlgorithm.HS512, now.plusSeconds(60)))).isTrue();
+
+        assertThat(jwtService.isValid(signed(JWSAlgorithm.HS512, now.minusSeconds(2)))).isFalse();
+        assertThat(jwtService.isValid(signed(JWSAlgorithm.HS512, null))).isFalse();
+        assertThat(jwtService.isValid(signed(JWSAlgorithm.HS256, now.plusSeconds(60)))).isFalse();
+        assertThat(jwtService.isValid(new PlainJWT(claims(now.plusSeconds(60))).serialize())).isFalse();
+    }
+
+    @Test
+    void jwtServiceWorksWithEverySupportedSecretLength() {
+        User user = new User();
+        ReflectionTestUtils.setField(user, "id", 1L);
+        user.setEmail("ada@devopsstore.local");
+        user.setRole(Role.CUSTOMER);
+
+        for (int length : new int[] {32, 47, 48, 63, 64}) {
+            JwtService jwtService = new JwtService(TEST_SIGNING_KEY.substring(0, length), 60000);
+            String token = jwtService.generateToken(user);
+            assertThat(jwtService.isValid(token)).as("secret length %d", length).isTrue();
+            assertThat(jwtService.extractEmail(token)).isEqualTo("ada@devopsstore.local");
+        }
+    }
+
+    private static String signed(JWSAlgorithm algorithm, Instant expiry) throws Exception {
+        SignedJWT jwt = new SignedJWT(new JWSHeader(algorithm), claims(expiry));
+        jwt.sign(new MACSigner(TEST_SIGNING_KEY));
+        return jwt.serialize();
+    }
+
+    private static JWTClaimsSet claims(Instant expiry) {
+        return new JWTClaimsSet.Builder()
+                .subject("ada@devopsstore.local")
+                .issueTime(Date.from(Instant.now().minusSeconds(120)))
+                .expirationTime(expiry == null ? null : Date.from(expiry))
+                .build();
     }
 
     @Test
