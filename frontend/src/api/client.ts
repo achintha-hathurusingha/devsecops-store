@@ -10,6 +10,10 @@ import type {
   Product,
   ProductSortOption,
   ProductUpsertPayload,
+  SellerApplicationPayload,
+  SellerProfile,
+  SellerReview,
+  SellerStatus,
   UserProfile,
 } from '../types';
 
@@ -144,7 +148,25 @@ export const api = {
   trackOrder: (token: string, orderNumber: string) =>
     request<Order>(`/api/v1/orders/track/${encodeURIComponent(orderNumber)}`, {}, token),
 
+  // Seller
+  getSellerProfile: (token: string) => request<SellerProfile>('/api/v1/seller/profile', {}, token),
+  applyAsSeller: (token: string, payload: SellerApplicationPayload) =>
+    request<SellerProfile>('/api/v1/seller/profile', { method: 'POST', body: JSON.stringify(payload) }, token),
+
   // Admin
+  adminListSellers: (token: string, params: { status?: SellerStatus; page: number; size: number }) => {
+    const qs = new URLSearchParams({ page: String(params.page), size: String(params.size) });
+    if (params.status) qs.set('status', params.status);
+    return request<PagedResponse<SellerReview>>(`/api/v1/admin/sellers?${qs.toString()}`, {}, token);
+  },
+  adminApproveSeller: (token: string, id: number) =>
+    request<SellerReview>(`/api/v1/admin/sellers/${id}/approve`, { method: 'POST' }, token),
+  adminRejectSeller: (token: string, id: number, reason: string) =>
+    request<SellerReview>(
+      `/api/v1/admin/sellers/${id}/reject`,
+      { method: 'POST', body: JSON.stringify({ reason }) },
+      token,
+    ),
   adminListProducts: (token: string) => request<Product[]>('/api/v1/admin/products', {}, token),
   adminCreateProduct: (token: string, payload: ProductUpsertPayload) =>
     request<Product>(

@@ -59,6 +59,15 @@ Unknown `sort` values return `400 Bad Request`.
 | `GET` | `/api/v1/orders` | Bearer | List authenticated user's order history (newest first). |
 | `GET` | `/api/v1/orders/track/{orderNumber}` | Bearer | Track an order by `orderNumber` (accessible to owner or `ADMIN`). |
 
+## Sellers (`/api/v1/seller`)
+
+One account can both buy and sell. Applications use made-up details only: never send identity document or bank account numbers.
+
+| Method | Endpoint | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/seller/profile` | Bearer | Your own seller profile, or `404 Not Found` if you never applied. |
+| `POST` | `/api/v1/seller/profile` | Bearer | Apply with `{ displayName, district, phone, bio }` (`201 Created`). Also used to apply again after a rejection. Returns `409 Conflict` while an application is pending or already approved. |
+
 ## Admin Operations (`/api/v1/admin`)
 
 Requires `ROLE_ADMIN`. Non-admin tokens receive `403 Forbidden`. All mutations persist an atomic audit record in `admin_audit_logs`.
@@ -72,6 +81,9 @@ Requires `ROLE_ADMIN`. Non-admin tokens receive `403 Forbidden`. All mutations p
 | `PATCH` | `/api/v1/admin/products/{id}/featured` | Admin | Toggle featured flag `{ featured }`. |
 | `GET` | `/api/v1/admin/orders` | Admin | List all customer orders across the store. |
 | `PATCH` | `/api/v1/admin/orders/{id}/status` | Admin | Update order status (`PLACED`, `PAID`, `PROCESSING`, `SHIPPED`, `DELIVERED`, `CANCELLED`) and optional `trackingNumber`. Orders move forward only and can be cancelled until they ship; other changes return `409 Conflict`. Cancelling returns the items to stock. |
+| `GET` | `/api/v1/admin/sellers` | Admin | Paginated seller applications, oldest first (`page`, `size` max `50`, optional `status`: `PENDING`, `APPROVED`, `REJECTED`). |
+| `POST` | `/api/v1/admin/sellers/{id}/approve` | Admin | Approve a pending application. Returns `409 Conflict` if it was already decided or is your own. |
+| `POST` | `/api/v1/admin/sellers/{id}/reject` | Admin | Reject a pending application with `{ reason }`, which the applicant can see. Same `409` rules. |
 | `GET` | `/api/v1/admin/audit-logs` | Admin | Paginated read-only admin mutation audit log (`page`, `size`, optional `action`, `entityType`). |
 
 ## Observability (`/actuator`)
