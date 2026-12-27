@@ -145,6 +145,23 @@ integration-backend:
       -storetype PKCS12
       -storepass changeit
 
+  # The scanner reports only that the quality gate failed. This prints which conditions failed.
+  # It cannot change the job result, because GitLab ignores the exit code of after_script.
+  after_script:
+    - |
+      [ "$CI_JOB_STATUS" = "failed" ] || exit 0
+      case "$CI_JOB_NAME" in
+        sonar-backend) key=Modern-Store-Backend; token="$SONAR_BACKEND_TOKEN" ;;
+        sonar-frontend) key=Modern-Store-Frontend; token="$SONAR_FRONTEND_TOKEN" ;;
+        *) exit 0 ;;
+      esac
+      echo "Failed quality gate conditions for $key:"
+      printf 'user = "%s:"\n' "$token" |
+        curl --silent --show-error --fail --max-time 20 --noproxy '*' --cacert "$SONAR_CA_CERT" --config - \
+          "$SONAR_HOST_URL/api/qualitygates/project_status?projectKey=$key" |
+        tr '{}' '\n\n' | grep '"status":"ERROR"' | grep '"metricKey"' ||
+        echo "Could not read the conditions from SonarQube"
+
   allow_failure: false
 
   rules:

@@ -11,6 +11,7 @@ describe('CartCheckoutPage', () => {
   afterEach(() => {
     localStorage.clear();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it('prompts unauthenticated visitors to sign in', () => {
@@ -148,5 +149,53 @@ describe('CartCheckoutPage', () => {
       expect(screen.getByText(/your cart is empty/i)).toBeInTheDocument();
     });
     secondView.unmount();
+  });
+
+  it('creates a valid idempotency key over plain HTTP, where randomUUID is unavailable', async () => {
+    const user = userEvent.setup();
+    const realCrypto = globalThis.crypto;
+    vi.stubGlobal('crypto', { getRandomValues: realCrypto.getRandomValues.bind(realCrypto) });
+    localStorage.setItem('devops_store_token', 'cust-jwt');
+    vi.spyOn(api, 'me').mockResolvedValue({
+      id: 2,
+      email: 'cust@test.local',
+      fullName: 'Cust',
+      role: 'CUSTOMER',
+    });
+    vi.spyOn(api, 'getCart').mockResolvedValue({
+      items: [
+        {
+          id: 10,
+          productId: 5,
+          sku: 'SEC-FIDO2-KEY',
+          productName: 'FIDO2 Security Key',
+          imageUrl: null,
+          unitPrice: 55,
+          quantity: 1,
+          availableStock: 10,
+          lineTotal: 55,
+        },
+      ],
+      totalItems: 1,
+      subtotal: 55,
+      cartSignature: 'sig-1',
+    });
+    const checkoutSpy = vi.spyOn(api, 'checkout').mockRejectedValue(new Error('Stop here'));
+
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <CartProvider>
+            <CartCheckoutPage />
+          </CartProvider>
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    await user.type(await screen.findByLabelText(/shipping address/i), '42 Cloud Blvd');
+    await user.click(screen.getByRole('button', { name: /complete simulated checkout/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Stop here');
+    expect(checkoutSpy.mock.calls[0][2]?.idempotencyKey).toMatch(/^chk-[0-9a-f]{32}$/);
   });
 });

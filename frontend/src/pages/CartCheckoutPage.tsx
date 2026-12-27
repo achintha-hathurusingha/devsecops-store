@@ -6,10 +6,12 @@ import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 
 function generateIdempotencyKey(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+  if (typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();
   }
-  return `chk-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  // Browsers offer randomUUID only over HTTPS or on localhost. getRandomValues also works over HTTP.
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return `chk-${Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
 }
 
 export function CartCheckoutPage() {
