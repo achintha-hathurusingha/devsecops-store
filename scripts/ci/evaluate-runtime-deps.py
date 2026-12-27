@@ -3,16 +3,15 @@
 
 Used identically in GitLab CI (`scan-runtime-dependencies`) and independently on
 VM 209 (`verify_live()`). Enforces:
-- Exact pinned linux/amd64 digests for Percona Server 8.4 and Valkey 8 Alpine.
+- Exact pinned linux/amd64 digests for the patched MySQL 8.4 image and Valkey 8 Alpine.
 - Zero CRITICAL vulnerabilities.
 - Zero fixable HIGH vulnerabilities.
 - Zero newly discovered / unapproved HIGH vulnerabilities.
 - Zero embedded secrets.
 - Valid CycloneDX SBOMs.
 - Valid Trivy 0.77.0 scanner version and non-stale vulnerability DB (<= 48h).
-- Explicit, temporary (30-day), digest-specific testing-only risk acceptance for
-  the 4 currently unfixed Percona UBI 9 HIGH findings — automatically rejected
-  upon expiration.
+- Explicit, temporary, digest-specific testing-only risk acceptance, automatically
+  rejected upon expiration. No findings are accepted at present.
 
 NOT approved for production deployment.
 """
@@ -28,13 +27,13 @@ MAX_DB_AGE_HOURS = 48
 
 APPROVED_DEPS = {
     "mysql": {
-        "repository": "percona/percona-server",
-        "digest": "sha256:b07e51c6f1875e52db619aca6cf2da877cadbc22185186396085ef51b3c657df",
+        "repository": "registry.gitlab.com/devops-labs5553649/p01-java-aws-3tier/java-login-app/mysql",
+        "digest": "sha256:879fed542bbb81146e8f1e24c0cabc90a0f44602b3c0ea33659bc9cf3345972e",
         "platform": "linux/amd64",
     },
     "redis": {
         "repository": "valkey/valkey",
-        "digest": "sha256:bed06242130285d540e3ab29a3a4128b72a05aeef0753d89320d5c1bd9a3998f",
+        "digest": "sha256:082126f460d612af52b7266ca1b20e870a2f03487c680fabd1d6c053f6d2d6b1",
         "platform": "linux/amd64",
     },
 }
@@ -45,14 +44,7 @@ RISK_ACCEPTANCE = {
     "production_approved": False,
     "approved_at": "2026-12-14T00:00:00Z",
     "expires_at": "2027-01-13T00:00:00Z",
-    "entries": {
-        "sha256:b07e51c6f1875e52db619aca6cf2da877cadbc22185186396085ef51b3c657df": [
-            {"cve": "CVE-2026-143951", "pkg": "dbus", "severity": "HIGH", "reason": "Unfixed upstream RHEL/UBI 9; no D-Bus daemon runs in isolated container"},
-            {"cve": "CVE-2026-143951", "pkg": "dbus-common", "severity": "HIGH", "reason": "Unfixed upstream RHEL/UBI 9; no D-Bus daemon runs in isolated container"},
-            {"cve": "CVE-2026-137992", "pkg": "expat", "severity": "HIGH", "reason": "Unfixed upstream RHEL/UBI 9; XML parser not exposed to untrusted external XML"},
-            {"cve": "CVE-2026-76641", "pkg": "expat", "severity": "HIGH", "reason": "Unfixed upstream RHEL/UBI 9; XML parser not exposed to untrusted external XML"},
-        ]
-    },
+    "entries": {},
 }
 
 

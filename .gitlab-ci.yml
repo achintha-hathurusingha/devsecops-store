@@ -89,7 +89,8 @@ integration-backend:
     - build-backend
 
   services:
-    - name: percona/percona-server@sha256:b07e51c6f1875e52db619aca6cf2da877cadbc22185186396085ef51b3c657df
+    # Built by build-mysql-image from database/mysql/Dockerfile.
+    - name: registry.gitlab.com/devops-labs5553649/p01-java-aws-3tier/java-login-app/mysql@sha256:879fed542bbb81146e8f1e24c0cabc90a0f44602b3c0ea33659bc9cf3345972e
       alias: mysql
 
   variables:
@@ -839,7 +840,7 @@ scan-image-frontend:
     EXPECT_RUNTIME_PURL: ""
     EXPECT_RUNTIME_MIN: "0"
 
-# Phase 9C: Mandatory runtime dependency image vulnerability gate (Percona 8.4 + Valkey 8 Alpine).
+# Phase 9C: Mandatory runtime dependency image vulnerability gate (patched MySQL 8.4 + Valkey 8 Alpine).
 # Scans exact pinned linux/amd64 digests, retains unmodified Trivy reports + CycloneDX SBOMs,
 # and enforces zero CRITICAL, zero fixable HIGH, zero unapproved HIGH, and 30-day expiring
 # testing-only risk acceptance via scripts/ci/evaluate-runtime-deps.py.
@@ -852,10 +853,10 @@ scan-runtime-dependencies:
 
   variables:
     TRIVY_CACHE_DIR: "$CI_PROJECT_DIR/.trivycache"
-    MYSQL_DEP_REPO: "percona/percona-server"
-    MYSQL_DEP_DIGEST: "sha256:b07e51c6f1875e52db619aca6cf2da877cadbc22185186396085ef51b3c657df"
+    MYSQL_DEP_REPO: "registry.gitlab.com/devops-labs5553649/p01-java-aws-3tier/java-login-app/mysql"
+    MYSQL_DEP_DIGEST: "sha256:879fed542bbb81146e8f1e24c0cabc90a0f44602b3c0ea33659bc9cf3345972e"
     REDIS_DEP_REPO: "valkey/valkey"
-    REDIS_DEP_DIGEST: "sha256:bed06242130285d540e3ab29a3a4128b72a05aeef0753d89320d5c1bd9a3998f"
+    REDIS_DEP_DIGEST: "sha256:082126f460d612af52b7266ca1b20e870a2f03487c680fabd1d6c053f6d2d6b1"
 
   cache:
     key: "trivy-scan-runtime-dependencies"
@@ -878,13 +879,18 @@ scan-runtime-dependencies:
 
       trivy --version
       trivy image --download-db-only
+      # The MySQL image is in this project's private registry. Valkey stays on Docker Hub.
+      printf '%s' "$CI_REGISTRY_PASSWORD" | trivy registry login --username "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
 
       scan_status=0
       scan_dep() {
         svc="$1"
         repo="$2"
         digest="$3"
-        ref="docker.io/${repo}@${digest}"
+        case "$repo" in
+          "$CI_REGISTRY"/*) ref="${repo}@${digest}" ;;
+          *) ref="docker.io/${repo}@${digest}" ;;
+        esac
         echo "===== Scanning runtime dependency ${svc}: ${ref} (linux/amd64) ====="
         printf '{"repository":"%s","digest":"%s","platform":"linux/amd64"}\n' "$repo" "$digest" > "reports/deps/${svc}-identity.json"
         trivy image --platform linux/amd64 --skip-db-update \
