@@ -2,15 +2,22 @@ package com.devops.store;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+import javax.sql.DataSource;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -90,6 +97,9 @@ class StoreFlowIT {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private DataSource dataSource;
 
     @Autowired
     private ApplicationContext applicationContext;
@@ -465,6 +475,148 @@ class StoreFlowIT {
                         .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET"))
                 .andExpect(status().isForbidden())
                 .andExpect(header().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN));
+    }
+
+    @Test
+    void contendedCheckoutSellsAllAvailableStock() throws Exception {
+        int buyers = 8;
+        long productId = createTestProduct(
+                loginAdmin(), "HOT-" + uniqueSuffix(), "Hot Item", new BigDecimal("10.00"), buyers);
+        List<String> tokens = new ArrayList<>();
+        for (int i = 0; i < buyers; i++) {
+            String token = registerCustomer("Buyer " + i, "hot" + i + "-" + uniqueSuffix() + "@devopsstore.local");
+            addToCart(token, productId, 1);
+            tokens.add(token);
+        }
+
+        // Nobody may be turned away with a 409 while stock remains.
+        assertThat(checkoutSimultaneously(tokens)).hasSize(buyers).containsOnly(201);
+        assertThat(stockOf(productId)).isZero();
+    }
+
+    @Test
+    void checkoutUsesStockCommittedByLegacyWriterWhileItWaitedForTheLock() throws Exception {
+        long productId = createTestProduct(
+                loginAdmin(), "STALE-" + uniqueSuffix(), "Stale Item", new BigDecimal("10.00"), 5);
+        String token = registerCustomer("Stale Buyer", "stale-" + uniqueSuffix() + "@devopsstore.local");
+        addToCart(token, productId, 2);
+
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try (Connection legacy = dataSource.getConnection()) {
+            legacy.setAutoCommit(false);
+            try (Statement st = legacy.createStatement()) {
+                // Like v1: changes stock without bumping version, and holds the row lock until commit.
+                st.executeUpdate("UPDATE products SET stock_quantity = 1 WHERE id = " + productId);
+            }
+            Future<Integer> checkout = pool.submit(() -> fireCheckout(
+                    token, "5 Stale Street", null, null, new CountDownLatch(1), new CountDownLatch(0)));
+            assertThatThrownBy(() -> checkout.get(2, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+            legacy.commit();
+            legacy.setAutoCommit(true);
+
+            assertThat(checkout.get(30, TimeUnit.SECONDS)).isEqualTo(400);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(stockOf(productId)).isEqualTo(1);
+    }
+
+    @Test
+    void simultaneousCheckoutsOfOneCartWithoutKeyCreateOneOrder() throws Exception {
+        long productId = createTestProduct(
+                loginAdmin(), "TWICE-" + uniqueSuffix(), "Double Click", new BigDecimal("10.00"), 10);
+        String token = registerCustomer("Double Clicker", "twice-" + uniqueSuffix() + "@devopsstore.local");
+        addToCart(token, productId, 3);
+
+        assertThat(checkoutSimultaneously(List.of(token, token))).containsExactlyInAnyOrder(201, 400);
+        assertThat(stockOf(productId)).isEqualTo(7);
+    }
+
+    @Test
+    void cancellingReturnsStockOnceAndIsFinal() throws Exception {
+        String adminToken = loginAdmin();
+        long productId = createTestProduct(
+                adminToken, "CANCEL-" + uniqueSuffix(), "Cancelled Item", new BigDecimal("10.00"), 5);
+        String token = registerCustomer("Canceller", "cancel-" + uniqueSuffix() + "@devopsstore.local");
+        addToCart(token, productId, 2);
+        MvcResult res = mockMvc.perform(post("/api/v1/orders/checkout")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"shippingAddress\":\"7 Cancel Close\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long orderId = objectMapper.readTree(res.getResponse().getContentAsString()).get("id").asLong();
+        // Cache the pre-cancellation stock so the test also covers eviction.
+        mockMvc.perform(get("/api/v1/products/" + productId))
+                .andExpect(jsonPath("$.stockQuantity").value(3));
+
+        List<Integer> statuses = runSimultaneously(List.of(
+                () -> updateOrderStatus(adminToken, orderId, "CANCELLED"),
+                () -> updateOrderStatus(adminToken, orderId, "CANCELLED")));
+        assertThat(statuses).containsOnly(200);
+        assertThat(stockOf(productId)).isEqualTo(5);
+        mockMvc.perform(get("/api/v1/products/" + productId))
+                .andExpect(jsonPath("$.stockQuantity").value(5));
+
+        assertThat(updateOrderStatus(adminToken, orderId, "PAID")).isEqualTo(409);
+    }
+
+    @Test
+    void inactiveProductsAreHiddenAndClientMistakesAreNotServerErrors() throws Exception {
+        long productId = createTestProduct(
+                loginAdmin(), "HIDDEN-" + uniqueSuffix(), "Hidden Item", new BigDecimal("10.00"), 5);
+        jdbcTemplate.update("UPDATE products SET active = FALSE WHERE id = ?", productId);
+
+        mockMvc.perform(get("/api/v1/products/" + productId)).andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/products/abc")).andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/products/1/nope")).andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":"))
+                .andExpect(status().isBadRequest());
+    }
+
+    private int stockOf(long productId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT stock_quantity FROM products WHERE id = ?", Integer.class, productId);
+    }
+
+    private int updateOrderStatus(String adminToken, long orderId, String status) throws Exception {
+        return mockMvc.perform(patch("/api/v1/admin/orders/" + orderId + "/status")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"" + status + "\"}"))
+                .andReturn().getResponse().getStatus();
+    }
+
+    private List<Integer> checkoutSimultaneously(List<String> tokens) throws Exception {
+        List<Callable<Integer>> calls = new ArrayList<>();
+        for (String token : tokens) {
+            calls.add(() -> fireCheckout(
+                    token, "1 Contention Court", null, null, new CountDownLatch(1), new CountDownLatch(0)));
+        }
+        return runSimultaneously(calls);
+    }
+
+    private List<Integer> runSimultaneously(List<Callable<Integer>> calls) throws Exception {
+        CyclicBarrier start = new CyclicBarrier(calls.size());
+        ExecutorService pool = Executors.newFixedThreadPool(calls.size());
+        try {
+            List<Future<Integer>> futures = new ArrayList<>();
+            for (Callable<Integer> call : calls) {
+                futures.add(pool.submit(() -> {
+                    start.await(10, TimeUnit.SECONDS);
+                    return call.call();
+                }));
+            }
+            List<Integer> results = new ArrayList<>();
+            for (Future<Integer> future : futures) {
+                results.add(future.get(30, TimeUnit.SECONDS));
+            }
+            return results;
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     private String uniqueSuffix() {

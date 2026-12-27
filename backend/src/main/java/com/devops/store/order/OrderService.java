@@ -3,10 +3,10 @@ package com.devops.store.order;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Function;
@@ -18,6 +18,7 @@ import com.devops.store.auth.User;
 import com.devops.store.auth.UserRepository;
 import com.devops.store.cart.CartItem;
 import com.devops.store.cart.CartItemRepository;
+import com.devops.store.cart.CartLine;
 import com.devops.store.cart.CartService;
 import com.devops.store.catalog.Product;
 import com.devops.store.catalog.ProductRepository;
@@ -326,15 +327,23 @@ public class OrderService {
             String normalizedAddress,
             String idempotencyKey
     ) {
-        List<CartItem> cartItems = cartItemRepository.findByUserIdOrderByIdAsc(user.getId());
-        if (cartItems.isEmpty()) {
+        // Taking the user row first runs one customer's checkouts one at a time, so the second of two
+        // simultaneous requests sees the cart the first one emptied. It must stay the first statement:
+        // under REPEATABLE READ the plain cart read below fixes this transaction's snapshot.
+        User lockedUser = userRepository.findByIdForUpdate(user.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+
+        // Do not load CartItem or Product entities before the product lock. Hibernate would keep the
+        // earlier copy and ignore the stock returned by SELECT ... FOR UPDATE.
+        List<CartLine> cartLines = cartItemRepository.findLinesByUserId(user.getId());
+        if (cartLines.isEmpty()) {
             throw new BadRequestException("Cannot checkout with an empty cart");
         }
 
         // Consistent ascending product ID order lowers deadlock probability;
         // outer bounded retries handle remaining InnoDB deadlocks / lock timeouts.
-        List<Long> sortedProductIds = cartItems.stream()
-                .map(item -> item.getProduct().getId())
+        List<Long> sortedProductIds = cartLines.stream()
+                .map(CartLine::productId)
                 .distinct()
                 .sorted()
                 .toList();
@@ -343,40 +352,37 @@ public class OrderService {
         Map<Long, Product> productsById = lockedProducts.stream()
                 .collect(Collectors.toMap(Product::getId, Function.identity()));
 
-        List<CartItem> orderedItems = cartItems.stream()
-                .sorted(Comparator.comparing(item -> item.getProduct().getId()))
-                .toList();
-
         Order order = new Order();
-        order.setUser(user);
+        order.setUser(lockedUser);
         order.setOrderNumber("ORD-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
         order.setStatus(OrderStatus.PAID);
         order.setShippingAddress(normalizedAddress);
         order.setTrackingNumber("TRK-" + UUID.randomUUID().toString().substring(0, 10).toUpperCase());
 
         BigDecimal total = BigDecimal.ZERO;
-        for (CartItem cartItem : orderedItems) {
-            Product product = productsById.get(cartItem.getProduct().getId());
-            if (product == null || !product.isActive()) {
-                throw new BadRequestException(
-                        "Product is no longer available: " + cartItem.getProduct().getName()
-                );
+        for (CartLine line : cartLines) {
+            Product product = productsById.get(line.productId());
+            if (product == null) {
+                throw new BadRequestException("Product is no longer available: " + line.productId());
             }
-            if (product.getStockQuantity() < cartItem.getQuantity()) {
+            if (!product.isActive()) {
+                throw new BadRequestException("Product is no longer available: " + product.getName());
+            }
+            if (product.getStockQuantity() < line.quantity()) {
                 throw new BadRequestException("Insufficient stock for product: " + product.getName());
             }
 
-            product.setStockQuantity(product.getStockQuantity() - cartItem.getQuantity());
+            product.setStockQuantity(product.getStockQuantity() - line.quantity());
             productRepository.save(product);
 
-            BigDecimal lineTotal = product.getPrice().multiply(BigDecimal.valueOf(cartItem.getQuantity()));
+            BigDecimal lineTotal = product.getPrice().multiply(BigDecimal.valueOf(line.quantity()));
             total = total.add(lineTotal);
 
             OrderItem orderItem = new OrderItem();
             orderItem.setProduct(product);
             orderItem.setProductName(product.getName());
             orderItem.setUnitPrice(product.getPrice());
-            orderItem.setQuantity(cartItem.getQuantity());
+            orderItem.setQuantity(line.quantity());
             orderItem.setLineTotal(lineTotal);
             order.addItem(orderItem);
         }
@@ -459,11 +465,26 @@ public class OrderService {
                 .toList();
     }
 
-    @Transactional
     public OrderDtos.OrderResponse updateStatus(Long orderId, OrderDtos.UpdateStatusRequest request) {
-        Order order = orderRepository.findById(orderId)
+        OrderDtos.OrderResponse updated = defaultTx.execute(status -> applyStatusUpdate(orderId, request));
+        if (request.status() == OrderStatus.CANCELLED) {
+            evictProductCachePostCommit();
+        }
+        return updated;
+    }
+
+    private OrderDtos.OrderResponse applyStatusUpdate(Long orderId, OrderDtos.UpdateStatusRequest request) {
+        // The row lock stops two simultaneous cancellations from both returning the stock.
+        Order order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found: " + orderId));
         OrderStatus previous = order.getStatus();
+        if (!previous.canTransitionTo(request.status())) {
+            throw new ConflictException(
+                    "Order status cannot change from " + previous + " to " + request.status());
+        }
+        if (request.status() == OrderStatus.CANCELLED && previous != OrderStatus.CANCELLED) {
+            restockItems(order);
+        }
         order.setStatus(request.status());
         if (request.trackingNumber() != null && !request.trackingNumber().isBlank()) {
             order.setTrackingNumber(request.trackingNumber().trim());
@@ -475,6 +496,15 @@ public class OrderService {
         }
         log.info("Updated order id={} status={}", updated.getId(), updated.getStatus());
         return OrderDtos.OrderResponse.from(updated);
+    }
+
+    private void restockItems(Order order) {
+        // Ascending product ID order, matching the lock order used by checkout.
+        Map<Long, Integer> quantities = new TreeMap<>();
+        for (OrderItem item : order.getItems()) {
+            quantities.merge(item.getProduct().getId(), item.getQuantity(), Integer::sum);
+        }
+        quantities.forEach(productRepository::restock);
     }
 
     static boolean isRetryableConcurrencyFailure(Throwable ex) {

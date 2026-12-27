@@ -142,6 +142,7 @@ public class CatalogService {
     public CatalogDtos.ProductResponse getProduct(Long id) {
         recoverCacheIfNeeded();
         Product product = productRepository.findById(id)
+                .filter(Product::isActive)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found: " + id));
         return toResponse(product);
     }

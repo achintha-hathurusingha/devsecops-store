@@ -3,6 +3,7 @@ package com.devops.store.order;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -13,6 +14,7 @@ import com.devops.store.auth.User;
 import com.devops.store.auth.UserRepository;
 import com.devops.store.cart.CartItem;
 import com.devops.store.cart.CartItemRepository;
+import com.devops.store.cart.CartLine;
 import com.devops.store.cart.CartService;
 import com.devops.store.catalog.Product;
 import com.devops.store.catalog.ProductRepository;
@@ -23,6 +25,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.cache.Cache;
@@ -39,9 +42,12 @@ import org.springframework.transaction.support.DefaultTransactionStatus;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -128,6 +134,14 @@ class OrderServiceTest {
         secondCartItem.setUser(customer);
         secondCartItem.setProduct(secondProduct);
         secondCartItem.setQuantity(1);
+
+        lenient().when(userRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(customer));
+        // Checkout reads product ids and quantities only; derive them from whatever cart a test stubs.
+        lenient().when(cartItemRepository.findLinesByUserId(1L)).thenAnswer(inv ->
+                cartItemRepository.findByUserIdOrderByIdAsc(1L).stream()
+                        .map(item -> new CartLine(item.getProduct().getId(), item.getQuantity()))
+                        .sorted(Comparator.comparing(CartLine::productId))
+                        .toList());
     }
 
     @Test
@@ -486,7 +500,7 @@ class OrderServiceTest {
         when(userRepository.findByEmailIgnoreCase(customer.getEmail())).thenReturn(Optional.of(customer));
         when(orderRepository.findByUserIdOrderByCreatedAtDesc(1L)).thenReturn(List.of(order));
         when(orderRepository.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(order));
-        when(orderRepository.findById(50L)).thenReturn(Optional.of(order));
+        when(orderRepository.findByIdForUpdate(50L)).thenReturn(Optional.of(order));
         when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
 
         assertThat(orderService.listMyOrders(customer.getEmail())).hasSize(1);
@@ -497,6 +511,49 @@ class OrderServiceTest {
         );
         assertThat(updated.status()).isEqualTo(OrderStatus.SHIPPED);
         assertThat(updated.trackingNumber()).isEqualTo("TRK-CUSTOM99");
+        verify(productRepository, never()).restock(any(), anyInt());
+    }
+
+    @Test
+    void cancellingReturnsStockOnceAndCancelledOrdersCannotBeReopened() {
+        Cache productsCache = mock(Cache.class);
+        when(cacheManager.getCache("products")).thenReturn(productsCache);
+        Order order = new Order();
+        ReflectionTestUtils.setField(order, "id", 50L);
+        order.setUser(customer);
+        order.setOrderNumber("ORD-12345678");
+        order.setStatus(OrderStatus.PAID);
+        order.setTotalAmount(new BigDecimal("236.00"));
+        order.setShippingAddress("123 Cloud Lane");
+        order.addItem(orderItem(secondProduct, 1));
+        order.addItem(orderItem(product, 2));
+        when(orderRepository.findByIdForUpdate(50L)).thenReturn(Optional.of(order));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+        var cancel = new OrderDtos.UpdateStatusRequest(OrderStatus.CANCELLED, null);
+
+        assertThat(orderService.updateStatus(50L, cancel).status()).isEqualTo(OrderStatus.CANCELLED);
+        InOrder ascendingIds = inOrder(productRepository, productsCache);
+        ascendingIds.verify(productRepository).restock(10L, 2);
+        ascendingIds.verify(productRepository).restock(20L, 1);
+        ascendingIds.verify(productsCache).clear();
+
+        orderService.updateStatus(50L, cancel);
+        verify(productRepository, times(2)).restock(any(), anyInt());
+
+        assertThatThrownBy(() -> orderService.updateStatus(
+                50L, new OrderDtos.UpdateStatusRequest(OrderStatus.PAID, null)))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("Order status cannot change from CANCELLED to PAID");
+    }
+
+    private static OrderItem orderItem(Product product, int quantity) {
+        OrderItem item = new OrderItem();
+        item.setProduct(product);
+        item.setProductName(product.getName());
+        item.setUnitPrice(product.getPrice());
+        item.setQuantity(quantity);
+        item.setLineTotal(product.getPrice().multiply(BigDecimal.valueOf(quantity)));
+        return item;
     }
 
     private static final class NoOpTransactionManager extends AbstractPlatformTransactionManager {

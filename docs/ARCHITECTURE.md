@@ -39,8 +39,10 @@ Each domain module (`auth`, `catalog`, `cart`, `order`, `admin`) follows a stric
 ## Concurrency, Idempotency & Inventory Integrity
 
 - **Pessimistic + Optimistic + DB Defense-in-Depth**:
-  - `OrderService` acquires InnoDB `SELECT ... FOR UPDATE` locks in ascending product ID order during checkout. Consistent ordering reduces deadlock probability, **not** eliminates it completely (other transactions or index locks can still deadlock).
+  - `OrderService` first locks the customer's `users` row, so one customer's checkouts run one at a time, and reads the cart as plain `(productId, quantity)` rows. No `Product` entity may be loaded before the product lock, because Hibernate would keep the earlier copy and ignore the locked stock value.
+  - `OrderService` then acquires InnoDB `SELECT ... FOR UPDATE` locks in ascending product ID order during checkout. Consistent ordering reduces deadlock probability, **not** eliminates it completely (other transactions or index locks can still deadlock).
   - Therefore checkout runs inside a **bounded retry loop** (`CHECKOUT_RETRY_MAX_ATTEMPTS=3`, exponential backoff + jitter) for transient `DeadlockLoserDataAccessException`, `CannotAcquireLockException`, `PessimisticLockingFailureException`, `LockTimeoutException`, and `ObjectOptimisticLockingFailureException`, recording `store.checkout.db_retry` and `store.checkout.db_retry_exhausted`.
+  - Cancelling an order locks the order row and returns its stock with an atomic `UPDATE`, so repeated or simultaneous cancellations restock only once.
   - `Product` also carries JPA `@Version` and MySQL enforces `CHECK (stock_quantity >= 0)`.
 - **Checkout Idempotency (`checkout_idempotency`)**:
   - Supports optional `Idempotency-Key` header (`^[A-Za-z0-9._:-]{1,128}$`) scoped uniquely per `(user_id, idempotency_key)`.

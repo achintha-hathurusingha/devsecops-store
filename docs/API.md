@@ -29,7 +29,7 @@ All protected endpoints require an `Authorization: Bearer <jwt>` header.
 | `GET` | `/api/v1/categories` | Public | List all categories sorted by name (Redis cached, configurable TTL). |
 | `GET` | `/api/v1/products` | Public | Backward-compatible array response. Optional query params: `category`, `q`, `minPrice`, `maxPrice`, `featured`, `inStock`, `sort`. |
 | `GET` | `/api/v1/products/search` | Public | Paginated search returning `PagedResponse<ProductResponse>` (`items`, `page`, `size`, `totalElements`, `totalPages`, `hasNext`, `hasPrevious`, `sort`). Params: `category`, `q`, `minPrice`, `maxPrice`, `featured`, `inStock`, `sort`, `page` (default `0`), `size` (default `8`, max `50`). |
-| `GET` | `/api/v1/products/{id}` | Public | Fetch single product details by ID (Redis cached). |
+| `GET` | `/api/v1/products/{id}` | Public | Fetch single product details by ID (Redis cached). Inactive products return `404 Not Found`. |
 
 ### Allowlisted `sort` values
 All sort modes include a unique `id` tie-breaker for deterministic pagination:
@@ -71,7 +71,7 @@ Requires `ROLE_ADMIN`. Non-admin tokens receive `403 Forbidden`. All mutations p
 | `PATCH` | `/api/v1/admin/products/{id}/stock` | Admin | Update inventory quantity `{ stockQuantity }`. |
 | `PATCH` | `/api/v1/admin/products/{id}/featured` | Admin | Toggle featured flag `{ featured }`. |
 | `GET` | `/api/v1/admin/orders` | Admin | List all customer orders across the store. |
-| `PATCH` | `/api/v1/admin/orders/{id}/status` | Admin | Update order status (`PLACED`, `PAID`, `PROCESSING`, `SHIPPED`, `DELIVERED`, `CANCELLED`) and optional `trackingNumber`. |
+| `PATCH` | `/api/v1/admin/orders/{id}/status` | Admin | Update order status (`PLACED`, `PAID`, `PROCESSING`, `SHIPPED`, `DELIVERED`, `CANCELLED`) and optional `trackingNumber`. Orders move forward only and can be cancelled until they ship; other changes return `409 Conflict`. Cancelling returns the items to stock. |
 | `GET` | `/api/v1/admin/audit-logs` | Admin | Paginated read-only admin mutation audit log (`page`, `size`, optional `action`, `entityType`). |
 
 ## Observability (`/actuator`)

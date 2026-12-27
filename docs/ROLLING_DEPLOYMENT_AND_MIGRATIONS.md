@@ -27,8 +27,9 @@ Schema compatibility alone does **not** make concurrent writers equivalent:
 - During a rolling deploy, an old `v1` replica executes `UPDATE products SET stock_quantity = ...` **without** incrementing `products.version`.
 - Therefore, optimistic locking (`@Version`) alone cannot protect against a `v1` writer racing a `v2` writer.
 - **How `v2` mitigates this during rollout**:
-  - `v2` checkout acquires InnoDB **`SELECT ... FOR UPDATE` pessimistic row locks** in ascending product ID order, reads the authoritative MySQL `stock_quantity` committed by either `v1` or `v2`, and relies on the database `CHECK (stock_quantity >= 0)` constraint as a final guard against overselling.
-  - Even when `v1` decrements stock without bumping `version`, `v2`'s subsequent checkout reads the updated `stock_quantity` accurately under `FOR UPDATE` (verified in `StoreFlowIT.rollingDeploymentCompatibilityWithLegacyV1Writes`).
+  - `v2` checkout acquires InnoDB **`SELECT ... FOR UPDATE` pessimistic row locks** in ascending product ID order, reads the authoritative MySQL `stock_quantity` committed by either `v1` or `v2`, and relies on the database `CHECK (stock_quantity >= 0)` constraint to reject negative stock.
+  - Even when `v1` decrements stock without bumping `version`, `v2`'s subsequent checkout reads the updated `stock_quantity` accurately under `FOR UPDATE` (verified in `StoreFlowIT.checkoutUsesStockCommittedByLegacyWriterWhileItWaitedForTheLock`).
+- **What `v2` cannot prevent**: `v1` reads stock without a lock and writes back an absolute value, so a `v1` checkout can still overwrite a `v2` sale and oversell. `CHECK (stock_quantity >= 0)` does not catch this, because the overwritten value is not negative. Keep the mixed-version window short, or pause checkout during the rollout.
 - **Recommended ECS Rollout Procedure**:
   1. Verify pre-flight query returns 0 negative-stock rows.
   2. Run Flyway migration once (single startup or dedicated migration task). Note Flyway uses MySQL advisory locking (`GET_LOCK`) across concurrent startups.

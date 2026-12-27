@@ -165,6 +165,58 @@ describe('AdminDashboardPage', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Order ORD-99887766 marked as SHIPPED.');
   });
 
+  it('excludes cancelled orders from revenue, refreshes stock on cancel, and offers only valid statuses', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem('devops_store_token', 'admin-jwt');
+    vi.spyOn(api, 'me').mockResolvedValue({
+      id: 1,
+      email: 'admin@devopsstore.local',
+      fullName: 'Store Admin',
+      role: 'ADMIN',
+    });
+    vi.spyOn(api, 'adminListProducts')
+      .mockResolvedValueOnce([initialProduct])
+      .mockResolvedValue([{ ...initialProduct, stockQuantity: 77 }]);
+    vi.spyOn(api, 'listCategories').mockResolvedValue([]);
+    vi.spyOn(api, 'adminListOrders').mockResolvedValue([
+      { ...initialOrder, totalAmount: 100 },
+      { ...initialOrder, id: 101, orderNumber: 'ORD-SHIPPED1', status: 'SHIPPED', totalAmount: 30 },
+    ]);
+    vi.spyOn(api, 'adminListAuditLogs').mockResolvedValue({
+      items: [],
+      page: 0,
+      size: 10,
+      totalElements: 0,
+      totalPages: 0,
+      hasNext: false,
+      hasPrevious: false,
+      sort: 'created_at_desc',
+    });
+    vi.spyOn(api, 'adminUpdateOrderStatus').mockResolvedValue({
+      ...initialOrder,
+      totalAmount: 100,
+      status: 'CANCELLED',
+    });
+
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <AdminDashboardPage />
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('$130.00')).toBeInTheDocument();
+    const shipped = screen.getByLabelText<HTMLSelectElement>('Order status for ORD-SHIPPED1');
+    expect([...shipped.options].map((o) => o.value)).toEqual(['SHIPPED', 'DELIVERED']);
+
+    await user.selectOptions(screen.getByLabelText('Order status for ORD-99887766'), 'CANCELLED');
+
+    expect(await screen.findByText('$30.00', { selector: 'p' })).toBeInTheDocument();
+    expect(await screen.findByText('77')).toBeInTheDocument();
+    expect(screen.getByLabelText('Order status for ORD-99887766')).toBeDisabled();
+  });
+
   it('displays error banner when admin data fails to load', async () => {
     localStorage.setItem('devops_store_token', 'admin-jwt');
     vi.spyOn(api, 'me').mockResolvedValue({

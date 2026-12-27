@@ -9,6 +9,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -55,6 +56,18 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM Product p WHERE p.id IN :ids ORDER BY p.id ASC")
     List<Product> findAllByIdInForUpdate(@Param("ids") List<Long> ids);
+
+    /**
+     * Returns stock with a single atomic update, so it cannot overwrite a concurrent sale. The version
+     * bump makes an admin edit based on the old stock fail instead of undoing the restock.
+     */
+    @Modifying
+    @Query("""
+            UPDATE Product p
+            SET p.stockQuantity = p.stockQuantity + :quantity, p.version = p.version + 1
+            WHERE p.id = :id
+            """)
+    int restock(@Param("id") Long id, @Param("quantity") int quantity);
 
     long countByStockQuantityLessThanEqual(int threshold);
 }

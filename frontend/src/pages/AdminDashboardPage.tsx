@@ -4,14 +4,15 @@ import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import type { AdminAuditLog, Category, Order, OrderStatus, Product } from '../types';
 
-const ORDER_STATUSES: OrderStatus[] = [
-  'PLACED',
-  'PAID',
-  'PROCESSING',
-  'SHIPPED',
-  'DELIVERED',
-  'CANCELLED',
-];
+// Mirrors OrderStatus.canTransitionTo in the backend, which enforces these rules.
+const NEXT_STATUSES: Record<OrderStatus, OrderStatus[]> = {
+  PLACED: ['PAID', 'CANCELLED'],
+  PAID: ['PROCESSING', 'SHIPPED', 'CANCELLED'],
+  PROCESSING: ['SHIPPED', 'CANCELLED'],
+  SHIPPED: ['DELIVERED'],
+  DELIVERED: [],
+  CANCELLED: [],
+};
 
 export function AdminDashboardPage() {
   const { token, isAdmin } = useAuth();
@@ -163,13 +164,19 @@ export function AdminDashboardPage() {
       );
       setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
       setMessage(`Order ${updated.orderNumber} marked as ${updated.status}.`);
+      if (updated.status === 'CANCELLED') {
+        // Cancelling returns stock, so the inventory table is out of date.
+        setProducts(await api.adminListProducts(token));
+      }
       await loadAuditLogs();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to update order status');
     }
   };
 
-  const totalRevenue = orders.reduce((acc, o) => acc + o.totalAmount, 0);
+  const totalRevenue = orders
+    .filter((o) => o.status !== 'CANCELLED')
+    .reduce((acc, o) => acc + o.totalAmount, 0);
   const lowStockCount = products.filter((p) => p.lowStock ?? (p.stockQuantity > 0 && p.stockQuantity <= 5)).length;
 
   return (
@@ -406,10 +413,11 @@ export function AdminDashboardPage() {
                     <select
                       aria-label={`Order status for ${o.orderNumber}`}
                       value={o.status}
+                      disabled={NEXT_STATUSES[o.status].length === 0}
                       onChange={(e) => void handleOrderStatusChange(o, e.target.value as OrderStatus)}
                       className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-800"
                     >
-                      {ORDER_STATUSES.map((st) => (
+                      {[o.status, ...NEXT_STATUSES[o.status]].map((st) => (
                         <option key={st} value={st}>
                           {st}
                         </option>

@@ -158,6 +158,10 @@ class CatalogServiceTest {
         assertThat(catalogService.getProduct(10L).name()).isEqualTo("Mini K8s Node");
         assertThatThrownBy(() -> catalogService.getProduct(99L))
                 .isInstanceOf(ResourceNotFoundException.class);
+
+        product.setActive(false);
+        assertThatThrownBy(() -> catalogService.getProduct(10L))
+                .isInstanceOf(ResourceNotFoundException.class);
     }
 
     @Test

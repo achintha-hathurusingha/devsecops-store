@@ -42,6 +42,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -132,6 +133,32 @@ class ControllersUnitTest {
         mockMvc.perform(get("/api/v1/products/10"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("Node"));
+    }
+
+    @Test
+    void clientMistakesReturn4xxInTheStandardErrorEnvelope() throws Exception {
+        MockMvc catalogMvc = mvc(new CatalogController(catalogService));
+        MockMvc authMvc = mvc(new AuthController(authService));
+
+        catalogMvc.perform(get("/api/v1/products/abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Invalid value for parameter: id"));
+        catalogMvc.perform(get("/api/v1/products").param("minPrice", "cheap"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Invalid value for parameter: minPrice"));
+
+        for (String body : List.of("{\"email\":", "")) {
+            authMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value("Malformed or missing request body"));
+        }
+        authMvc.perform(post("/api/v1/auth/login").contentType(MediaType.TEXT_PLAIN).content("hi"))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(jsonPath("$.status").value(415));
+        authMvc.perform(delete("/api/v1/auth/login"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(header().string("Allow", "POST"))
+                .andExpect(jsonPath("$.path").value("/api/v1/auth/login"));
     }
 
     @Test
