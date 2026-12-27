@@ -2,13 +2,13 @@
 
 ## Overview
 
-Modern DevOps Store is a containerized 3-tier e-commerce platform built as a **modular monolith** backend (Java 21 + Spring Boot 4.2) paired with a React + TypeScript SPA frontend, MySQL 8.4 (Percona Server 8.4 in CI/staging) for relational persistence, and Redis / Valkey 8 for product/category read caching.
+Modern DevOps Store is a containerized 3-tier e-commerce platform built as a **modular monolith** backend (Java 21 + Spring Boot 4.2) paired with a React + TypeScript SPA frontend, MySQL 8.4 (a patched build of the official image in CI/staging) for relational persistence, and Redis / Valkey 8 for product/category read caching.
 
 ```mermaid
 flowchart LR
     Browser["Browser / Playwright E2E"] --> Nginx["Frontend Container (Nginx + React SPA)"]
     Nginx -->|/api, /actuator, /swagger-ui| Backend["Backend Container (Spring Boot 4 / Java 21)"]
-    Backend --> MySQL[("MySQL / Percona 8.4 + Flyway V1-V4")]
+    Backend --> MySQL[("MySQL 8.4 + Flyway V1-V4")]
     Backend --> Redis[("Redis / Valkey 8 Cache")]
 ```
 
