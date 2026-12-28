@@ -7,8 +7,8 @@ import { DISTRICTS, type District, type SellerProfile } from '../types';
 import { humanize } from '../utils/format';
 
 const fieldClass =
-  'w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100';
-const labelClass = 'mb-1 block text-xs font-semibold text-slate-700';
+  'w-full rounded-xl border border-ink-200 px-3.5 py-2.5 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100';
+const labelClass = 'mb-1 block text-xs font-semibold text-ink-700';
 
 export function SellPage() {
   const { token, loading: authLoading } = useAuth();
@@ -45,12 +45,12 @@ export function SellPage() {
   if (!token) {
     return (
       <div className="mx-auto max-w-xl px-4 py-16 text-center">
-        <Store className="mx-auto h-12 w-12 text-indigo-500" />
-        <h1 className="mt-4 text-2xl font-bold text-slate-900">Sell your phone or laptop</h1>
-        <p className="mt-2 text-sm text-slate-600">Sign in first. The same account can buy and sell.</p>
+        <Store className="mx-auto h-12 w-12 text-brand-500" />
+        <h1 className="mt-4 text-2xl font-bold text-ink-900">Sell your phone or laptop</h1>
+        <p className="mt-2 text-sm text-ink-600">Sign in first. The same account can buy and sell.</p>
         <Link
           to="/auth"
-          className="mt-6 inline-block rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
+          className="mt-6 inline-block rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-500"
         >
           Sign in to continue
         </Link>
@@ -59,7 +59,7 @@ export function SellPage() {
   }
 
   if (authLoading || loading) {
-    return <p className="p-10 text-center text-sm text-slate-500">Loading your seller profile...</p>;
+    return <p className="p-10 text-center text-sm text-ink-500">Loading your seller profile...</p>;
   }
 
   if (loadError) {
@@ -91,7 +91,7 @@ export function SellPage() {
           action={
             <Link
               to="/sell/listings"
-              className="mt-6 inline-block rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
+              className="mt-6 inline-block rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-500"
             >
               Manage my listings
             </Link>
@@ -115,21 +115,21 @@ interface StatusCardProps {
 
 function StatusCard({ icon, title, text, profile, action }: Readonly<StatusCardProps>) {
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+    <section className="rounded-2xl border border-ink-200 bg-white p-8 shadow-sm">
       <div className="flex items-center gap-3">
         {icon}
-        <h1 className="text-xl font-bold text-slate-900">{title}</h1>
+        <h1 className="text-xl font-bold text-ink-900">{title}</h1>
       </div>
-      <p className="mt-2 text-sm text-slate-600">{text}</p>
+      <p className="mt-2 text-sm text-ink-600">{text}</p>
       <dl className="mt-6 grid grid-cols-3 gap-y-3 text-sm">
-        <dt className="text-slate-500">Display name</dt>
-        <dd className="col-span-2 font-medium text-slate-900">{profile.displayName}</dd>
-        <dt className="text-slate-500">District</dt>
-        <dd className="col-span-2 text-slate-900">{humanize(profile.district)}</dd>
-        <dt className="text-slate-500">Phone</dt>
-        <dd className="col-span-2 text-slate-900">{profile.phone}</dd>
-        <dt className="text-slate-500">Introduction</dt>
-        <dd className="col-span-2 whitespace-pre-line break-words text-slate-900">{profile.bio}</dd>
+        <dt className="text-ink-500">Display name</dt>
+        <dd className="col-span-2 font-medium text-ink-900">{profile.displayName}</dd>
+        <dt className="text-ink-500">District</dt>
+        <dd className="col-span-2 text-ink-900">{humanize(profile.district)}</dd>
+        <dt className="text-ink-500">Phone</dt>
+        <dd className="col-span-2 text-ink-900">{profile.phone}</dd>
+        <dt className="text-ink-500">Introduction</dt>
+        <dd className="col-span-2 whitespace-pre-line break-words text-ink-900">{profile.bio}</dd>
       </dl>
       {action}
     </section>
@@ -164,8 +164,8 @@ function ApplicationForm({ token, previous, onSubmitted }: Readonly<ApplicationF
   };
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-      <h1 className="text-xl font-bold text-slate-900">
+    <section className="rounded-2xl border border-ink-200 bg-white p-8 shadow-sm">
+      <h1 className="text-xl font-bold text-ink-900">
         {previous ? 'Update your application' : 'Apply to become a seller'}
       </h1>
       {previous?.rejectionReason && (
@@ -174,7 +174,7 @@ function ApplicationForm({ token, previous, onSubmitted }: Readonly<ApplicationF
           <p className="mt-1 break-words">{previous.rejectionReason}</p>
         </div>
       )}
-      <p className="mt-4 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-xs font-medium text-indigo-900">
+      <p className="mt-4 rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-xs font-medium text-brand-900">
         This is a demo. Use made-up details, and never enter a real NIC, passport or bank account number.
       </p>
       {error && (
@@ -229,7 +229,7 @@ function ApplicationForm({ token, previous, onSubmitted }: Readonly<ApplicationF
             onChange={(e) => setPhone(e.target.value)}
             className={fieldClass}
           />
-          <p className="mt-1 text-xs text-slate-500">Only you and administrators can see this.</p>
+          <p className="mt-1 text-xs text-ink-500">Only you and administrators can see this.</p>
         </div>
         <div>
           <label htmlFor="bio" className={labelClass}>
@@ -248,7 +248,7 @@ function ApplicationForm({ token, previous, onSubmitted }: Readonly<ApplicationF
         <button
           type="submit"
           disabled={submitting}
-          className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 disabled:bg-indigo-300"
+          className="w-full rounded-xl bg-brand-600 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-brand-500 disabled:bg-brand-300"
         >
           {submitting ? 'Sending...' : 'Send application'}
         </button>

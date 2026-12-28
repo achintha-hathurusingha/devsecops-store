@@ -192,6 +192,25 @@ class MarketplaceFlowIT extends MySqlIntegrationTest {
     }
 
     @Test
+    void buyersSeeThePriceWhenNewUntilTheSellerRemovesIt() throws Exception {
+        String seller = approvedSeller("saving");
+        String imei = uniqueImei();
+        String plain = phone("Saving test", imei, "90000");
+        String withNewPrice = plain.replace("\"priceLkr\":90000", "\"priceLkr\":90000,\"newPriceLkr\":150000.50");
+        long id = json(call(post("/api/v1/seller/listings"), seller, withNewPrice)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.newPriceLkr").value(150000.50))).get("id").asLong();
+        mockMvc.perform(get("/api/v1/listings/" + id)).andExpect(jsonPath("$.newPriceLkr").value(150000.50));
+
+        call(put("/api/v1/seller/listings/" + id), seller, withNewPrice.replace("150000.50", "90000"))
+                .andExpect(status().isBadRequest());
+        call(put("/api/v1/seller/listings/" + id), seller, withNewPrice.replace("150000.50", "0"))
+                .andExpect(jsonPath("$.fieldErrors.newPriceLkr").exists());
+        call(put("/api/v1/seller/listings/" + id), seller, plain).andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/listings/" + id)).andExpect(jsonPath("$.newPriceLkr").isEmpty());
+    }
+
+    @Test
     void nobodyElseCanSeeOrChangeAListing() throws Exception {
         String owner = approvedSeller("victim");
         String otherSeller = approvedSeller("attacker");

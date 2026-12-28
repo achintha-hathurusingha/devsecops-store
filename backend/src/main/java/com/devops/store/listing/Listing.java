@@ -63,6 +63,9 @@ public class Listing {
     @Column(name = "price_lkr", nullable = false, precision = 12, scale = 2)
     private BigDecimal priceLkr;
 
+    @Column(name = "new_price_lkr", precision = 12, scale = 2)
+    private BigDecimal newPriceLkr;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private ListingStatus status = ListingStatus.ACTIVE;
@@ -124,6 +127,9 @@ public class Listing {
 
     public BigDecimal getPriceLkr() { return priceLkr; }
     public void setPriceLkr(BigDecimal priceLkr) { this.priceLkr = priceLkr; }
+
+    public BigDecimal getNewPriceLkr() { return newPriceLkr; }
+    public void setNewPriceLkr(BigDecimal newPriceLkr) { this.newPriceLkr = newPriceLkr; }
 
     public ListingStatus getStatus() { return status; }
     public void setStatus(ListingStatus status) { this.status = status; }

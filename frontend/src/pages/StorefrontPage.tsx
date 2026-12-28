@@ -108,14 +108,14 @@ export function StorefrontPage() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       {/* Hero */}
-      <section className="mb-8 rounded-3xl bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 p-8 text-white shadow-lg sm:p-10">
-        <p className="text-xs font-semibold uppercase tracking-widest text-indigo-300">
+      <section className="mb-8 rounded-3xl bg-gradient-to-br from-ink-900 via-brand-950 to-ink-900 p-8 text-white shadow-lg sm:p-10">
+        <p className="text-xs font-semibold uppercase tracking-widest text-brand-300">
           Modern DevOps Store
         </p>
         <h1 className="mt-2 max-w-2xl text-3xl font-bold tracking-tight sm:text-4xl">
           Production-grade gear for homelabs, pipelines, and late-night deploys.
         </h1>
-        <p className="mt-3 max-w-xl text-sm text-slate-300 sm:text-base">
+        <p className="mt-3 max-w-xl text-sm text-ink-300 sm:text-base">
           Browse curated cloud hardware, FIDO2 security keys, mechanical keyboards, and DevOps swag
           backed by Spring Boot 4, MySQL, and Redis caching.
         </p>
@@ -140,7 +140,7 @@ export function StorefrontPage() {
       )}
 
       {/* Filters */}
-      <section className="mb-6 flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+      <section className="mb-6 flex flex-col gap-4 rounded-2xl border border-ink-200 bg-white p-4 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -151,8 +151,8 @@ export function StorefrontPage() {
               }}
               className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
                 selectedCategory === ''
-                  ? 'bg-indigo-600 text-white'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  ? 'bg-brand-600 text-white'
+                  : 'bg-ink-100 text-ink-700 hover:bg-ink-200'
               }`}
             >
               All Categories
@@ -167,8 +167,8 @@ export function StorefrontPage() {
                 }}
                 className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
                   selectedCategory === cat.slug
-                    ? 'bg-indigo-600 text-white'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    ? 'bg-brand-600 text-white'
+                    : 'bg-ink-100 text-ink-700 hover:bg-ink-200'
                 }`}
               >
                 {cat.name}
@@ -213,7 +213,7 @@ export function StorefrontPage() {
 
         <div className="grid gap-3 sm:grid-cols-6">
           <div className="relative sm:col-span-2">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
             <input
               type="search"
               value={query}
@@ -223,11 +223,11 @@ export function StorefrontPage() {
               }}
               placeholder="Search by product name, description, or SKU..."
               aria-label="Search products"
-              className="w-full rounded-xl border border-slate-200 py-2 pl-9 pr-3 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+              className="w-full rounded-xl border border-ink-200 py-2 pl-9 pr-3 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
             />
           </div>
           <div className="flex items-center gap-2">
-            <SlidersHorizontal className="h-4 w-4 shrink-0 text-slate-400" />
+            <SlidersHorizontal className="h-4 w-4 shrink-0 text-ink-400" />
             <input
               type="number"
               min="0"
@@ -239,7 +239,7 @@ export function StorefrontPage() {
               }}
               placeholder="Min $"
               aria-label="Minimum price"
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+              className="w-full rounded-xl border border-ink-200 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none"
             />
           </div>
           <div>
@@ -254,7 +254,7 @@ export function StorefrontPage() {
               }}
               placeholder="Max $"
               aria-label="Maximum price"
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+              className="w-full rounded-xl border border-ink-200 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none"
             />
           </div>
           <div>
@@ -265,7 +265,7 @@ export function StorefrontPage() {
                 setSort(e.target.value as ProductSortOption);
                 setPage(0);
               }}
-              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 focus:border-indigo-500 focus:outline-none"
+              className="w-full rounded-xl border border-ink-200 bg-white px-3 py-2 text-sm text-ink-700 focus:border-brand-500 focus:outline-none"
             >
               <option value="featured">Sort: Featured</option>
               <option value="price_asc">Price: Low to High</option>
@@ -274,13 +274,13 @@ export function StorefrontPage() {
               <option value="newest">Newest</option>
             </select>
           </div>
-          <div className="flex items-center justify-between gap-2 text-xs text-slate-500 sm:justify-end">
+          <div className="flex items-center justify-between gap-2 text-xs text-ink-500 sm:justify-end">
             <span>{totalElements} products</span>
             {hasActiveFilters && (
               <button
                 type="button"
                 onClick={clearFilters}
-                className="font-semibold text-indigo-600 hover:text-indigo-500"
+                className="font-semibold text-brand-600 hover:text-brand-500"
               >
                 Clear filters
               </button>
@@ -293,13 +293,13 @@ export function StorefrontPage() {
       {loading ? (
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
           {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="h-80 animate-pulse rounded-2xl bg-slate-200/70" />
+            <div key={i} className="h-80 animate-pulse rounded-2xl bg-ink-200/70" />
           ))}
         </div>
       ) : products.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
-          <p className="text-base font-semibold text-slate-700">No matching products found.</p>
-          <p className="mt-1 text-sm text-slate-500">Try clearing your search or price filters.</p>
+        <div className="rounded-2xl border border-dashed border-ink-300 bg-white p-12 text-center">
+          <p className="text-base font-semibold text-ink-700">No matching products found.</p>
+          <p className="mt-1 text-sm text-ink-500">Try clearing your search or price filters.</p>
         </div>
       ) : (
         <>
@@ -318,24 +318,24 @@ export function StorefrontPage() {
           {totalPages > 1 && (
             <nav
               aria-label="Product pagination"
-              className="mt-8 flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm"
+              className="mt-8 flex items-center justify-between rounded-2xl border border-ink-200 bg-white px-4 py-3 text-sm"
             >
               <button
                 type="button"
                 disabled={page <= 0}
                 onClick={() => setPage((p) => Math.max(0, p - 1))}
-                className="rounded-lg border border-slate-200 px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                className="rounded-lg border border-ink-200 px-3 py-1.5 font-medium text-ink-700 hover:bg-ink-50 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Previous
               </button>
-              <span className="text-xs font-medium text-slate-600">
+              <span className="text-xs font-medium text-ink-600">
                 Page {page + 1} of {totalPages}
               </span>
               <button
                 type="button"
                 disabled={page + 1 >= totalPages}
                 onClick={() => setPage((p) => p + 1)}
-                className="rounded-lg border border-slate-200 px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                className="rounded-lg border border-ink-200 px-3 py-1.5 font-medium text-ink-700 hover:bg-ink-50 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Next
               </button>

@@ -8,8 +8,8 @@ import { ITEM_CONDITIONS, type DeviceType, type ItemCondition, type ListingPaylo
 import { humanize } from '../utils/format';
 
 const fieldClass =
-  'w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100';
-const labelClass = 'mb-1 block text-xs font-semibold text-slate-700';
+  'w-full rounded-xl border border-ink-200 px-3.5 py-2.5 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100';
+const labelClass = 'mb-1 block text-xs font-semibold text-ink-700';
 
 /** Starts afresh for each listing, so going back to "New listing" never shows the previous one's details. */
 export function ListingFormPage() {
@@ -38,6 +38,7 @@ function ListingForm({ id }: Readonly<{ id?: string }>) {
   const [batteryHealth, setBatteryHealth] = useState('');
   const [imei, setImei] = useState('');
   const [priceLkr, setPriceLkr] = useState('');
+  const [newPriceLkr, setNewPriceLkr] = useState('');
   const [description, setDescription] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
@@ -62,6 +63,7 @@ function ListingForm({ id }: Readonly<{ id?: string }>) {
         setBatteryHealth(loaded.batteryHealth === null ? '' : String(loaded.batteryHealth));
         setImei(loaded.imei ?? '');
         setPriceLkr(String(loaded.priceLkr));
+        setNewPriceLkr(loaded.newPriceLkr === null ? '' : String(loaded.newPriceLkr));
         setDescription(loaded.description);
       })
       .catch((err: unknown) => {
@@ -77,18 +79,18 @@ function ListingForm({ id }: Readonly<{ id?: string }>) {
   }, [token, isEdit, listingId]);
 
   if (authLoading) {
-    return <p className="p-10 text-center text-sm text-slate-500">Loading...</p>;
+    return <p className="p-10 text-center text-sm text-ink-500">Loading...</p>;
   }
 
   if (!token) {
     return (
       <div className="mx-auto max-w-xl px-4 py-16 text-center">
-        <Store className="mx-auto h-12 w-12 text-indigo-500" />
-        <h1 className="mt-4 text-2xl font-bold text-slate-900">Sell your phone or laptop</h1>
-        <p className="mt-2 text-sm text-slate-600">Sign in first. The same account can buy and sell.</p>
+        <Store className="mx-auto h-12 w-12 text-brand-500" />
+        <h1 className="mt-4 text-2xl font-bold text-ink-900">Sell your phone or laptop</h1>
+        <p className="mt-2 text-sm text-ink-600">Sign in first. The same account can buy and sell.</p>
         <Link
           to="/auth"
-          className="mt-6 inline-block rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
+          className="mt-6 inline-block rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-500"
         >
           Sign in to continue
         </Link>
@@ -97,7 +99,7 @@ function ListingForm({ id }: Readonly<{ id?: string }>) {
   }
 
   if (isEdit && (loadingListing || (!listing && !loadError))) {
-    return <p className="p-10 text-center text-sm text-slate-500">Loading...</p>;
+    return <p className="p-10 text-center text-sm text-ink-500">Loading...</p>;
   }
 
   if (loadError) {
@@ -125,6 +127,7 @@ function ListingForm({ id }: Readonly<{ id?: string }>) {
       batteryHealth: batteryHealth.trim() === '' ? null : Number(batteryHealth),
       imei: deviceType === 'PHONE' ? imei : null,
       priceLkr: Number(priceLkr),
+      newPriceLkr: newPriceLkr.trim() === '' ? null : Number(newPriceLkr),
     };
     try {
       if (isEdit) {
@@ -151,9 +154,9 @@ function ListingForm({ id }: Readonly<{ id?: string }>) {
           Your listing is live. Add photos so buyers can see it.
         </div>
       )}
-      <section className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-        <h1 className="text-xl font-bold text-slate-900">{isEdit ? 'Edit listing' : 'New listing'}</h1>
-        <p className="mt-4 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-xs font-medium text-indigo-900">
+      <section className="rounded-2xl border border-ink-200 bg-white p-8 shadow-sm">
+        <h1 className="text-xl font-bold text-ink-900">{isEdit ? 'Edit listing' : 'New listing'}</h1>
+        <p className="mt-4 rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-xs font-medium text-brand-900">
           This is a demo. Use a made-up listing and IMEI.
         </p>
         {error && (
@@ -277,7 +280,7 @@ function ListingForm({ id }: Readonly<{ id?: string }>) {
                 onChange={(e) => setImei(e.target.value)}
                 className={fieldClass}
               />
-              <p className="mt-1 text-xs text-slate-500">Dial *#06# to find it. Buyers never see the full number.</p>
+              <p className="mt-1 text-xs text-ink-500">Dial *#06# to find it. Buyers never see the full number.</p>
             </div>
           )}
           <div>
@@ -297,6 +300,25 @@ function ListingForm({ id }: Readonly<{ id?: string }>) {
             />
           </div>
           <div>
+            <label htmlFor="newPriceLkr" className={labelClass}>
+              Price when new (LKR), optional
+            </label>
+            <input
+              id="newPriceLkr"
+              type="number"
+              min={1}
+              max={50000000}
+              step={0.01}
+              value={newPriceLkr}
+              onChange={(e) => setNewPriceLkr(e.target.value)}
+              aria-describedby="newPriceLkr-help"
+              className={fieldClass}
+            />
+            <p id="newPriceLkr-help" className="mt-1 text-xs text-ink-500">
+              What the same item costs in a shop today. Buyers see how much they save, and that the figure is yours.
+            </p>
+          </div>
+          <div>
             <label htmlFor="description" className={labelClass}>
               Description
             </label>
@@ -313,14 +335,14 @@ function ListingForm({ id }: Readonly<{ id?: string }>) {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 disabled:bg-indigo-300"
+            className="w-full rounded-xl bg-brand-600 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-brand-500 disabled:bg-brand-300"
           >
             {isEdit ? 'Save changes' : 'Publish listing'}
           </button>
         </form>
       </section>
       {isEdit && listing && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+        <section className="rounded-2xl border border-ink-200 bg-white p-8 shadow-sm">
           <PhotoManager token={token} listing={listing} onChange={setListing} />
         </section>
       )}

@@ -86,7 +86,7 @@ export function ProductDetailModal({ product, onClose, onAddToCart }: ProductDet
         event.preventDefault();
         onClose();
       }}
-      className="fixed inset-0 z-50 m-0 h-full max-h-none w-full max-w-none bg-slate-900/60 p-4 backdrop-blur-xs backdrop:bg-slate-900/60 backdrop:backdrop-blur-xs"
+      className="fixed inset-0 z-50 m-0 h-full max-h-none w-full max-w-none bg-ink-900/60 p-4 backdrop-blur-xs backdrop:bg-ink-900/60 backdrop:backdrop-blur-xs"
     >
       <button
         type="button"
@@ -102,7 +102,7 @@ export function ProductDetailModal({ product, onClose, onAddToCart }: ProductDet
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="absolute right-3 top-3 rounded-full bg-white/90 p-1.5 text-slate-600 hover:bg-slate-100"
+            className="absolute right-3 top-3 rounded-full bg-white/90 p-1.5 text-ink-600 hover:bg-ink-100"
           >
             <X className="h-4 w-4" />
           </button>
@@ -110,9 +110,9 @@ export function ProductDetailModal({ product, onClose, onAddToCart }: ProductDet
             <img src={product.imageUrl} alt={product.name} className="h-56 w-full object-cover" />
           )}
           <div className="p-6">
-            <div className="flex items-center justify-between text-xs text-slate-500">
+            <div className="flex items-center justify-between text-xs text-ink-500">
               <div className="flex items-center gap-2">
-                <span className="font-semibold text-indigo-600">{product.categoryName}</span>
+                <span className="font-semibold text-brand-600">{product.categoryName}</span>
                 {product.featured && (
                   <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
                     Featured
@@ -121,16 +121,16 @@ export function ProductDetailModal({ product, onClose, onAddToCart }: ProductDet
               </div>
               <span className="font-mono">{product.sku}</span>
             </div>
-            <h2 id="product-detail-title" className="mt-1 text-xl font-bold text-slate-900">
+            <h2 id="product-detail-title" className="mt-1 text-xl font-bold text-ink-900">
               {product.name}
             </h2>
-            <p className="mt-2 text-sm leading-relaxed text-slate-600">{product.description}</p>
-            <div className="mt-6 flex items-center justify-between border-t border-slate-100 pt-4">
+            <p className="mt-2 text-sm leading-relaxed text-ink-600">{product.description}</p>
+            <div className="mt-6 flex items-center justify-between border-t border-ink-100 pt-4">
               <div>
-                <span className="text-2xl font-bold text-slate-900">
+                <span className="text-2xl font-bold text-ink-900">
                   ${product.price.toFixed(2)}
                 </span>
-                <span className="ml-2 text-xs text-slate-500">
+                <span className="ml-2 text-xs text-ink-500">
                   ({product.stockQuantity} available
                   {(product.lowStock ?? (product.stockQuantity > 0 && product.stockQuantity <= 5))
                     ? ' · Low stock'
@@ -145,7 +145,7 @@ export function ProductDetailModal({ product, onClose, onAddToCart }: ProductDet
                   onAddToCart(product);
                   onClose();
                 }}
-                className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 disabled:bg-slate-300"
+                className="rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-500 disabled:bg-ink-300"
               >
                 Add to Cart
               </button>

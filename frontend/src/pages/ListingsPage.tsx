@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Laptop, Smartphone } from 'lucide-react';
-import { api, listingPhotoUrl } from '../api/client';
+import { Search, SlidersHorizontal } from 'lucide-react';
+import { api } from '../api/client';
+import { ListingCard } from '../components/ListingCard';
 import {
   DISTRICTS,
   ITEM_CONDITIONS,
@@ -13,15 +14,14 @@ import {
   type PagedResponse,
   type PublicListing,
 } from '../types';
-import { formatLkr, humanize } from '../utils/format';
+import { humanize } from '../utils/format';
 
 const PAGE_SIZE = 12;
 const DEVICE_TYPES: readonly DeviceType[] = ['PHONE', 'LAPTOP'];
 const SORT_OPTIONS: readonly ListingSortOption[] = ['newest', 'price_asc', 'price_desc'];
 
-const fieldClass =
-  'w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100';
-const labelClass = 'mb-1 block text-xs font-semibold text-slate-700';
+const fieldClass = 'h-11 w-full rounded-xl border border-ink-300 bg-white px-3 text-base sm:text-sm';
+const labelClass = 'mb-1 block text-sm font-medium text-ink-700';
 
 interface ParsedFilters {
   q: string;
@@ -90,6 +90,12 @@ function buildSearchParams(filters: Omit<ParsedFilters, 'page'> & { page?: numbe
   return qs;
 }
 
+/** How many filters are set, not counting the search text and sort order, which are always visible or harmless. */
+function countFilters(filters: ParsedFilters): number {
+  const { deviceType, condition, district, minPrice, maxPrice, minStorage } = filters;
+  return [deviceType, condition, district, minPrice, maxPrice, minStorage].filter(Boolean).length;
+}
+
 export function ListingsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const queryKey = searchParams.toString();
@@ -137,7 +143,7 @@ export function ListingsPage() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-2xl font-bold text-slate-900">Used phones and laptops</h1>
+      <h1 className="text-3xl font-bold tracking-tight text-ink-900">Used phones and laptops</h1>
 
       <FilterForm key={queryKey} initial={filters} onApply={applyFilters} onClear={clearFilters} />
 
@@ -157,20 +163,18 @@ export function ListingsPage() {
         </div>
       )}
 
-      {loading && <p className="mt-6 text-sm text-slate-500">Loading listings...</p>}
+      {loading && <p className="mt-6 text-sm text-ink-500">Loading listings...</p>}
 
       {!loading && !error && result && (
         <>
-          <p className="mt-6 text-sm font-medium text-slate-600">
+          <h2 className="mt-6 text-base font-medium text-ink-600">
             {result.totalElements === 1 ? '1 listing found' : `${result.totalElements} listings found`}
-          </p>
+          </h2>
 
           {result.items.length === 0 ? (
-            <p className="mt-4 rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-              No listings match your search.
-            </p>
+            <NothingFound filtered={countFilters(filters) > 0 || filters.q !== ''} onShowAll={clearFilters} />
           ) : (
-            <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {result.items.map((listing) => (
                 <ListingCard key={listing.id} listing={listing} />
               ))}
@@ -183,24 +187,53 @@ export function ListingsPage() {
                 type="button"
                 disabled={result.page <= 0}
                 onClick={() => goToPage(result.page - 1)}
-                className="font-semibold text-indigo-700 disabled:text-slate-300"
+                className="min-h-11 rounded-xl border border-ink-900 px-4 font-semibold text-ink-900 hover:bg-ink-100 disabled:border-ink-200 disabled:text-ink-400"
               >
                 Previous
               </button>
-              <span className="text-slate-500">
+              <span className="text-ink-500">
                 Page {result.page + 1} of {result.totalPages}
               </span>
               <button
                 type="button"
                 disabled={result.page + 1 >= result.totalPages}
                 onClick={() => goToPage(result.page + 1)}
-                className="font-semibold text-indigo-700 disabled:text-slate-300"
+                className="min-h-11 rounded-xl border border-ink-900 px-4 font-semibold text-ink-900 hover:bg-ink-100 disabled:border-ink-200 disabled:text-ink-400"
               >
                 Next
               </button>
             </div>
           )}
         </>
+      )}
+    </div>
+  );
+}
+
+function NothingFound({ filtered, onShowAll }: Readonly<{ filtered: boolean; onShowAll: () => void }>) {
+  return (
+    <div className="mt-4 rounded-2xl border border-dashed border-ink-400 bg-white p-8">
+      <p className="text-lg font-semibold text-ink-900">
+        {filtered ? 'No listings match your search.' : 'Nothing is for sale yet.'}
+      </p>
+      <p className="mt-1 text-ink-600">
+        {filtered ? 'Try fewer filters or a shorter search, such as just the brand.' : 'Yours could be the first.'}
+      </p>
+      {filtered ? (
+        <button
+          type="button"
+          onClick={onShowAll}
+          className="mt-4 rounded-xl border border-ink-900 px-4 py-2.5 font-semibold hover:bg-ink-100"
+        >
+          Show all listings
+        </button>
+      ) : (
+        <Link
+          to="/sell"
+          className="mt-4 inline-block rounded-xl bg-brand-600 px-5 py-2.5 font-semibold text-white hover:bg-brand-700"
+        >
+          Sell something
+        </Link>
       )}
     </div>
   );
@@ -221,6 +254,9 @@ function FilterForm({ initial, onApply, onClear }: Readonly<FilterFormProps>) {
   const [maxPrice, setMaxPrice] = useState(initial.maxPrice);
   const [minStorage, setMinStorage] = useState(initial.minStorage);
   const [sort, setSort] = useState<ListingSortOption>(initial.sort);
+  // Only matters on phones. Larger screens always show the filters.
+  const [open, setOpen] = useState(false);
+  const filterCount = countFilters(initial);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -251,23 +287,47 @@ function FilterForm({ initial, onApply, onClear }: Readonly<FilterFormProps>) {
   return (
     <form
       onSubmit={handleSubmit}
-      className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
+      className="mt-5"
     >
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div>
-          <label htmlFor="q" className={labelClass}>
-            Search
-          </label>
+      <div className="flex gap-2">
+        <div className="relative flex-1">
+          <Search
+            aria-hidden="true"
+            className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-500"
+          />
           <input
-            id="q"
             type="text"
+            aria-label="Search"
             maxLength={100}
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Title, brand or model"
-            className={fieldClass}
+            className="h-12 w-full rounded-xl border border-ink-900 bg-white pl-10 pr-3 text-base placeholder:text-ink-500"
           />
         </div>
+        <button
+          type="submit"
+          className="h-12 rounded-xl bg-brand-600 px-5 font-semibold text-white hover:bg-brand-700"
+        >
+          Search
+        </button>
+      </div>
+
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls="listing-filters"
+        onClick={() => setOpen((shown) => !shown)}
+        className="mt-3 flex min-h-11 items-center gap-2 rounded-xl border border-ink-300 bg-white px-4 font-semibold text-ink-800 sm:hidden"
+      >
+        <SlidersHorizontal aria-hidden="true" className="h-4 w-4" />
+        {filterCount > 0 ? `Filters (${filterCount})` : 'Filters'}
+      </button>
+
+      <div
+        id="listing-filters"
+        className={`${open ? 'grid' : 'hidden'} mt-3 gap-4 rounded-2xl border border-ink-200 bg-white p-4 sm:grid sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7`}
+      >
         <div>
           <label htmlFor="deviceType" className={labelClass}>
             Device type
@@ -375,62 +435,13 @@ function FilterForm({ initial, onApply, onClear }: Readonly<FilterFormProps>) {
         </div>
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center gap-3">
-        <button
-          type="submit"
-          className="rounded-xl bg-indigo-600 px-5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500"
-        >
-          Search
-        </button>
-        <button
-          type="button"
-          onClick={handleClear}
-          className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-        >
-          Clear filters
-        </button>
-      </div>
+      <button
+        type="button"
+        onClick={handleClear}
+        className={`${open || filterCount > 0 ? 'block' : 'hidden'} mt-2 min-h-11 font-semibold text-brand-700 underline underline-offset-4 sm:block`}
+      >
+        Clear filters
+      </button>
     </form>
-  );
-}
-
-interface ListingCardProps {
-  listing: PublicListing;
-}
-
-function ListingCard({ listing }: Readonly<ListingCardProps>) {
-  const coverId = listing.photoIds[0];
-
-  return (
-    <Link
-      to={`/listings/${listing.id}`}
-      className="block overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:border-indigo-300 hover:shadow-sm"
-    >
-      {coverId !== undefined ? (
-        <img
-          src={listingPhotoUrl(listing.id, coverId)}
-          alt=""
-          loading="lazy"
-          className="h-48 w-full object-cover"
-        />
-      ) : (
-        <div className="flex h-48 w-full items-center justify-center bg-slate-100 text-slate-400">
-          {listing.deviceType === 'PHONE' ? (
-            <Smartphone aria-hidden="true" className="h-12 w-12" />
-          ) : (
-            <Laptop aria-hidden="true" className="h-12 w-12" />
-          )}
-        </div>
-      )}
-      <div className="p-6">
-        <h2 className="font-bold text-slate-900">{listing.title}</h2>
-        <p className="mt-1 text-base font-semibold text-indigo-700">{formatLkr(listing.priceLkr)}</p>
-        <p className="mt-2 text-xs text-slate-600">
-          {listing.brand} · {listing.model} · {humanize(listing.condition)} · {listing.storageGb} GB
-          {listing.batteryHealth !== null ? ` · Battery ${listing.batteryHealth}%` : ''}
-        </p>
-        <p className="mt-2 text-xs text-slate-500">{humanize(listing.sellerDistrict)}</p>
-      </div>
-    </Link>
   );
 }

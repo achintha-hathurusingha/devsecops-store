@@ -19,6 +19,7 @@ const existingListing: MyListing = {
   batteryHealth: 91,
   imei: '123456789012345',
   priceLkr: 210000,
+  newPriceLkr: null,
   status: 'ACTIVE',
   photoIds: [],
   createdAt: '2026-12-28T10:00:00Z',
@@ -92,6 +93,7 @@ describe('ListingFormPage', () => {
     await user.type(screen.getByLabelText('Battery health (%)'), '95');
     await user.type(screen.getByLabelText('IMEI'), '111222333444555');
     await user.type(screen.getByLabelText('Price (LKR)'), '315000');
+    await user.type(screen.getByLabelText('Price when new (LKR), optional'), '260000');
     await user.type(screen.getByLabelText('Description'), 'Unlocked and clean');
 
     const submit = screen.getByRole('button', { name: 'Publish listing' });
@@ -119,6 +121,7 @@ describe('ListingFormPage', () => {
       batteryHealth: 95,
       imei: '111222333444555',
       priceLkr: 315000,
+      newPriceLkr: 260000,
       description: 'Unlocked and clean',
     });
   });
@@ -157,6 +160,7 @@ describe('ListingFormPage', () => {
       batteryHealth: 92,
       imei: null,
       priceLkr: 280000,
+      newPriceLkr: null,
       description: 'Lightly used',
     });
   });
@@ -219,6 +223,7 @@ describe('ListingFormPage', () => {
       batteryHealth: 91,
       imei: '123456789012345',
       priceLkr: 199000,
+      newPriceLkr: null,
       description: 'Mint condition with case',
     });
   });

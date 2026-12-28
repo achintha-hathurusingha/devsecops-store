@@ -141,6 +141,9 @@ public class SellerListingService {
     }
 
     private void applyFields(Listing listing, ListingDtos.ListingRequest request) {
+        if (request.newPriceLkr() != null && request.newPriceLkr().compareTo(request.priceLkr()) <= 0) {
+            throw new BadRequestException("Price when new must be higher than your price");
+        }
         listing.setDeviceType(request.deviceType());
         listing.setTitle(request.title());
         listing.setBrand(request.brand());
@@ -151,6 +154,7 @@ public class SellerListingService {
         listing.setBatteryHealth(request.batteryHealth());
         listing.setImei(checkedImei(request));
         listing.setPriceLkr(request.priceLkr());
+        listing.setNewPriceLkr(request.newPriceLkr());
     }
 
     private String checkedImei(ListingDtos.ListingRequest request) {

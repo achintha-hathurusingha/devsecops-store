@@ -64,7 +64,7 @@ Unknown `sort` values return `400 Bad Request`.
 | Method | Endpoint | Auth | Description |
 | --- | --- | --- | --- |
 | `GET` | `/api/v1/listings` | Public | Paginated search of active listings. Optional params: `q` (brand, model and title), `deviceType`, `condition`, `district`, `minPrice`, `maxPrice`, `minStorage`, `sort` (`newest`, `price_asc`, `price_desc`), `page` (default `0`), `size` (default `12`, max `50`). |
-| `GET` | `/api/v1/listings/{id}` | Public | One active listing. Paused listings return `404 Not Found`. |
+| `GET` | `/api/v1/listings/{id}` | Public | One active listing. `newPriceLkr` is what the seller says it costs new, or `null`. Paused listings return `404 Not Found`. |
 | `GET` | `/api/v1/listings/{id}/photos/{photoId}` | Public | A photo of an active listing as JPEG. Browsers may keep it for 5 minutes. The IDs are in `photoIds`, and the first one is the cover. |
 
 Public responses never contain any part of an IMEI, or the seller's phone number or email.
@@ -79,7 +79,7 @@ One account can both buy and sell. Applications use made-up details only: never 
 | `POST` | `/api/v1/seller/profile` | Bearer | Apply with `{ displayName, district, phone, bio }` (`201 Created`). Also used to apply again after a rejection. Returns `409 Conflict` while an application is pending or already approved. |
 | `GET` | `/api/v1/seller/listings` | Approved seller | Your own listings, newest first (`page`, `size` max `50`). |
 | `GET` | `/api/v1/seller/listings/{id}` | Approved seller | One of your own listings, including its full IMEI. |
-| `POST` | `/api/v1/seller/listings` | Approved seller | Create an active listing with `{ deviceType, title, brand, model, description, condition, storageGb, batteryHealth?, imei, priceLkr }` (`201 Created`). Phones need a valid 15-digit IMEI and laptops must not have one. |
+| `POST` | `/api/v1/seller/listings` | Approved seller | Create an active listing. `newPriceLkr` must be higher than `priceLkr`. Send `{ deviceType, title, brand, model, description, condition, storageGb, batteryHealth?, imei, priceLkr, newPriceLkr? }` (`201 Created`). Phones need a valid 15-digit IMEI and laptops must not have one. |
 | `PUT` | `/api/v1/seller/listings/{id}` | Approved seller | Replace the details of your own listing. |
 | `POST` | `/api/v1/seller/listings/{id}/pause` | Approved seller | Hide your listing from buyers. |
 | `POST` | `/api/v1/seller/listings/{id}/resume` | Approved seller | Show it again. |

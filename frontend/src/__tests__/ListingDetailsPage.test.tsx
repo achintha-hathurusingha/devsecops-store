@@ -17,6 +17,7 @@ const phoneListing: PublicListing = {
   storageGb: 256,
   batteryHealth: 94,
   priceLkr: 195000,
+  newPriceLkr: null,
   sellerName: 'Nimali Mobiles',
   sellerDistrict: 'NUWARA_ELIYA',
   photoIds: [],
@@ -34,6 +35,7 @@ const laptopListing: PublicListing = {
   storageGb: 512,
   batteryHealth: null,
   priceLkr: 240000,
+  newPriceLkr: null,
   sellerName: 'Colombo Tech',
   sellerDistrict: 'COLOMBO',
   photoIds: [],
@@ -90,6 +92,15 @@ describe('ListingDetailsPage', () => {
     expect(
       screen.queryByText("The seller gave this phone's IMEI. It is kept private to protect the owner."),
     ).not.toBeInTheDocument();
+  });
+
+  it('shows the saving and says whose figure it is', async () => {
+    vi.spyOn(api, 'getListing').mockResolvedValue({ ...phoneListing, newPriceLkr: 300000 });
+    renderPage('/listings/11');
+
+    expect(await screen.findByText('LKR 105,000 less than new (35%)')).toBeInTheDocument();
+    expect(screen.getByText(/The seller says it costs LKR 300,000 new/)).toBeInTheDocument();
+    expect(screen.getByText(/Nobody from this site has inspected the item/)).toBeInTheDocument();
   });
 
   it('shows unavailable message on 404', async () => {

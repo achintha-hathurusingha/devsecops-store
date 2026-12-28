@@ -7,7 +7,7 @@ test.describe('Modern DevOps Store E2E', () => {
     const uniqueEmail = `e2e-${Date.now()}@devopsstore.local`;
 
     // 1. Load storefront and verify seeded catalogue
-    await page.goto('/');
+    await page.goto('/gear');
     await expect(page.getByText('Mini Homelab K8s Node (32GB RAM)')).toBeVisible();
 
     // 2. Search filter (matches name and SKU)
