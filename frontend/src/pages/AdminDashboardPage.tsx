@@ -71,8 +71,8 @@ export function AdminDashboardPage() {
     return (
       <div className="mx-auto max-w-xl px-4 py-16 text-center">
         <ShieldAlert className="mx-auto h-12 w-12 text-amber-500" />
-        <h1 className="mt-4 text-2xl font-bold text-slate-900">Administrator Access Required</h1>
-        <p className="mt-2 text-sm text-slate-600">
+        <h1 className="mt-4 text-2xl font-bold text-ink-900">Administrator Access Required</h1>
+        <p className="mt-2 text-sm text-ink-600">
           Sign in with an administrator account to manage inventory and customer orders.
         </p>
       </div>
@@ -184,12 +184,12 @@ export function AdminDashboardPage() {
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Admin Operations Dashboard</h1>
-          <p className="text-sm text-slate-500">Inventory control and order fulfillment</p>
+          <h1 className="text-2xl font-bold text-ink-900">Admin Operations Dashboard</h1>
+          <p className="text-sm text-ink-500">Inventory control and order fulfillment</p>
         </div>
         <Link
           to="/admin/sellers"
-          className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50"
+          className="rounded-xl border border-ink-200 bg-white px-4 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50"
         >
           Seller applications
         </Link>
@@ -208,28 +208,28 @@ export function AdminDashboardPage() {
 
       {/* KPI Row */}
       <div className="mt-6 grid gap-4 sm:grid-cols-4">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <p className="text-xs font-semibold uppercase text-slate-500">Catalog SKUs</p>
-          <p className="mt-1 text-2xl font-bold text-slate-900">{products.length}</p>
+        <div className="rounded-2xl border border-ink-200 bg-white p-5">
+          <p className="text-xs font-semibold uppercase text-ink-500">Catalog SKUs</p>
+          <p className="mt-1 text-2xl font-bold text-ink-900">{products.length}</p>
         </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <p className="text-xs font-semibold uppercase text-slate-500">Low Stock (&le; 5)</p>
+        <div className="rounded-2xl border border-ink-200 bg-white p-5">
+          <p className="text-xs font-semibold uppercase text-ink-500">Low Stock (&le; 5)</p>
           <p className="mt-1 text-2xl font-bold text-amber-600">{lowStockCount}</p>
         </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <p className="text-xs font-semibold uppercase text-slate-500">Total Orders</p>
-          <p className="mt-1 text-2xl font-bold text-slate-900">{orders.length}</p>
+        <div className="rounded-2xl border border-ink-200 bg-white p-5">
+          <p className="text-xs font-semibold uppercase text-ink-500">Total Orders</p>
+          <p className="mt-1 text-2xl font-bold text-ink-900">{orders.length}</p>
         </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <p className="text-xs font-semibold uppercase text-slate-500">Gross Revenue</p>
+        <div className="rounded-2xl border border-ink-200 bg-white p-5">
+          <p className="text-xs font-semibold uppercase text-ink-500">Gross Revenue</p>
           <p className="mt-1 text-2xl font-bold text-emerald-700">${totalRevenue.toFixed(2)}</p>
         </div>
       </div>
 
       {/* Add Product Form */}
-      <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-6">
-        <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
-          <PlusCircle className="h-4 w-4 text-indigo-600" />
+      <section className="mt-8 rounded-2xl border border-ink-200 bg-white p-6">
+        <h2 className="flex items-center gap-2 text-base font-bold text-ink-900">
+          <PlusCircle className="h-4 w-4 text-brand-600" />
           Add New Product
         </h2>
         <form onSubmit={handleCreateProduct} className="mt-4 grid gap-3 sm:grid-cols-3">
@@ -238,19 +238,19 @@ export function AdminDashboardPage() {
             placeholder="SKU (e.g. HW-RPI5-8G)"
             value={sku}
             onChange={(e) => setSku(e.target.value)}
-            className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
+            className="rounded-xl border border-ink-200 px-3 py-2 text-sm"
           />
           <input
             required
             placeholder="Product Name"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
+            className="rounded-xl border border-ink-200 px-3 py-2 text-sm"
           />
           <select
             value={categoryId}
             onChange={(e) => setCategoryId(e.target.value)}
-            className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
+            className="rounded-xl border border-ink-200 px-3 py-2 text-sm"
           >
             {categories.map((c) => (
               <option key={c.id} value={c.id}>
@@ -266,7 +266,7 @@ export function AdminDashboardPage() {
             placeholder="Price ($)"
             value={price}
             onChange={(e) => setPrice(e.target.value)}
-            className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
+            className="rounded-xl border border-ink-200 px-3 py-2 text-sm"
           />
           <input
             required
@@ -275,33 +275,33 @@ export function AdminDashboardPage() {
             placeholder="Initial Stock"
             value={stockQuantity}
             onChange={(e) => setStockQuantity(e.target.value)}
-            className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
+            className="rounded-xl border border-ink-200 px-3 py-2 text-sm"
           />
           <input
             placeholder="Image URL (optional)"
             value={imageUrl}
             onChange={(e) => setImageUrl(e.target.value)}
-            className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
+            className="rounded-xl border border-ink-200 px-3 py-2 text-sm"
           />
           <input
             required
             placeholder="Short product description"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            className="rounded-xl border border-slate-200 px-3 py-2 text-sm sm:col-span-2"
+            className="rounded-xl border border-ink-200 px-3 py-2 text-sm sm:col-span-2"
           />
-          <label className="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-700">
+          <label className="flex items-center gap-2 rounded-xl border border-ink-200 px-3 py-2 text-sm text-ink-700">
             <input
               type="checkbox"
               checked={featured}
               onChange={(e) => setFeatured(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-amber-500 focus:ring-amber-400"
+              className="h-4 w-4 rounded border-ink-300 text-amber-500 focus:ring-amber-400"
             />
             Featured product
           </label>
           <button
             type="submit"
-            className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 sm:col-span-3"
+            className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-500 sm:col-span-3"
           >
             Create Product
           </button>
@@ -309,19 +309,19 @@ export function AdminDashboardPage() {
       </section>
 
       {/* Inventory Table */}
-      <section className="mt-8 overflow-hidden rounded-2xl border border-slate-200 bg-white">
-        <div className="border-b border-slate-200 px-6 py-4">
-          <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
-            <Package className="h-4 w-4 text-indigo-600" />
+      <section className="mt-8 overflow-hidden rounded-2xl border border-ink-200 bg-white">
+        <div className="border-b border-ink-200 px-6 py-4">
+          <h2 className="flex items-center gap-2 text-base font-bold text-ink-900">
+            <Package className="h-4 w-4 text-brand-600" />
             Inventory Management
           </h2>
         </div>
         {loading ? (
-          <div className="p-6 text-sm text-slate-500">Loading inventory...</div>
+          <div className="p-6 text-sm text-ink-500">Loading inventory...</div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200 text-sm">
-              <thead className="bg-slate-50 text-left text-xs font-semibold uppercase text-slate-500">
+            <table className="min-w-full divide-y divide-ink-200 text-sm">
+              <thead className="bg-ink-50 text-left text-xs font-semibold uppercase text-ink-500">
                 <tr>
                   <th className="px-6 py-3">SKU</th>
                   <th className="px-6 py-3">Product</th>
@@ -332,19 +332,19 @@ export function AdminDashboardPage() {
                   <th className="px-6 py-3">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-ink-100">
                 {products.map((p) => (
                   <tr key={p.id}>
-                    <td className="px-6 py-3 font-mono text-xs text-slate-600">{p.sku}</td>
-                    <td className="px-6 py-3 font-medium text-slate-900">{p.name}</td>
-                    <td className="px-6 py-3 text-slate-600">{p.categoryName}</td>
+                    <td className="px-6 py-3 font-mono text-xs text-ink-600">{p.sku}</td>
+                    <td className="px-6 py-3 font-medium text-ink-900">{p.name}</td>
+                    <td className="px-6 py-3 text-ink-600">{p.categoryName}</td>
                     <td className="px-6 py-3 font-semibold">${p.price.toFixed(2)}</td>
                     <td className="px-6 py-3">
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
                           onClick={() => void handleStockAdjust(p, p.stockQuantity - 5)}
-                          className="rounded border border-slate-200 px-2 py-0.5 text-xs hover:bg-slate-100"
+                          className="rounded border border-ink-200 px-2 py-0.5 text-xs hover:bg-ink-100"
                         >
                           -5
                         </button>
@@ -352,7 +352,7 @@ export function AdminDashboardPage() {
                         <button
                           type="button"
                           onClick={() => void handleStockAdjust(p, p.stockQuantity + 5)}
-                          className="rounded border border-slate-200 px-2 py-0.5 text-xs hover:bg-slate-100"
+                          className="rounded border border-ink-200 px-2 py-0.5 text-xs hover:bg-ink-100"
                         >
                           +5
                         </button>
@@ -366,7 +366,7 @@ export function AdminDashboardPage() {
                         className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold transition ${
                           p.featured
                             ? 'bg-amber-100 text-amber-800 hover:bg-amber-200'
-                            : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
+                            : 'bg-ink-100 text-ink-500 hover:bg-ink-200'
                         }`}
                       >
                         <Star className="h-3 w-3" />
@@ -381,7 +381,7 @@ export function AdminDashboardPage() {
                         className={`rounded-full px-2.5 py-0.5 text-xs font-semibold transition ${
                           p.active
                             ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                            : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
+                            : 'bg-ink-100 text-ink-500 hover:bg-ink-200'
                         }`}
                       >
                         {p.active ? 'Active' : 'Inactive'}
@@ -396,13 +396,13 @@ export function AdminDashboardPage() {
       </section>
 
       {/* Orders Management */}
-      <section className="mt-8 overflow-hidden rounded-2xl border border-slate-200 bg-white">
-        <div className="border-b border-slate-200 px-6 py-4">
-          <h2 className="text-base font-bold text-slate-900">Order Fulfillment</h2>
+      <section className="mt-8 overflow-hidden rounded-2xl border border-ink-200 bg-white">
+        <div className="border-b border-ink-200 px-6 py-4">
+          <h2 className="text-base font-bold text-ink-900">Order Fulfillment</h2>
         </div>
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200 text-sm">
-            <thead className="bg-slate-50 text-left text-xs font-semibold uppercase text-slate-500">
+          <table className="min-w-full divide-y divide-ink-200 text-sm">
+            <thead className="bg-ink-50 text-left text-xs font-semibold uppercase text-ink-500">
               <tr>
                 <th className="px-6 py-3">Order #</th>
                 <th className="px-6 py-3">Customer</th>
@@ -410,11 +410,11 @@ export function AdminDashboardPage() {
                 <th className="px-6 py-3">Status</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-ink-100">
               {orders.map((o) => (
                 <tr key={o.id}>
-                  <td className="px-6 py-3 font-mono text-xs font-bold text-slate-900">{o.orderNumber}</td>
-                  <td className="px-6 py-3 text-slate-600">{o.customerEmail}</td>
+                  <td className="px-6 py-3 font-mono text-xs font-bold text-ink-900">{o.orderNumber}</td>
+                  <td className="px-6 py-3 text-ink-600">{o.customerEmail}</td>
                   <td className="px-6 py-3 font-semibold">${o.totalAmount.toFixed(2)}</td>
                   <td className="px-6 py-3">
                     <select
@@ -422,7 +422,7 @@ export function AdminDashboardPage() {
                       value={o.status}
                       disabled={NEXT_STATUSES[o.status].length === 0}
                       onChange={(e) => void handleOrderStatusChange(o, e.target.value as OrderStatus)}
-                      className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-800"
+                      className="rounded-lg border border-ink-200 px-2.5 py-1 text-xs font-semibold text-ink-800"
                     >
                       {[o.status, ...NEXT_STATUSES[o.status]].map((st) => (
                         <option key={st} value={st}>
@@ -435,7 +435,7 @@ export function AdminDashboardPage() {
               ))}
               {orders.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="px-6 py-8 text-center text-slate-500">
+                  <td colSpan={4} className="px-6 py-8 text-center text-ink-500">
                     No customer orders placed yet.
                   </td>
                 </tr>
@@ -446,16 +446,16 @@ export function AdminDashboardPage() {
       </section>
 
       {/* Admin Audit Log */}
-      <section className="mt-8 overflow-hidden rounded-2xl border border-slate-200 bg-white">
-        <div className="border-b border-slate-200 px-6 py-4">
-          <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
-            <History className="h-4 w-4 text-indigo-600" />
+      <section className="mt-8 overflow-hidden rounded-2xl border border-ink-200 bg-white">
+        <div className="border-b border-ink-200 px-6 py-4">
+          <h2 className="flex items-center gap-2 text-base font-bold text-ink-900">
+            <History className="h-4 w-4 text-brand-600" />
             Recent Admin Audit Log
           </h2>
         </div>
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200 text-sm">
-            <thead className="bg-slate-50 text-left text-xs font-semibold uppercase text-slate-500">
+          <table className="min-w-full divide-y divide-ink-200 text-sm">
+            <thead className="bg-ink-50 text-left text-xs font-semibold uppercase text-ink-500">
               <tr>
                 <th className="px-6 py-3">Actor</th>
                 <th className="px-6 py-3">Action</th>
@@ -463,20 +463,20 @@ export function AdminDashboardPage() {
                 <th className="px-6 py-3">Details</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-ink-100">
               {auditLogs.map((entry) => (
                 <tr key={entry.id}>
-                  <td className="px-6 py-3 text-slate-700">{entry.actorEmail}</td>
-                  <td className="px-6 py-3 font-mono text-xs font-semibold text-indigo-700">{entry.action}</td>
-                  <td className="px-6 py-3 font-mono text-xs text-slate-600">
+                  <td className="px-6 py-3 text-ink-700">{entry.actorEmail}</td>
+                  <td className="px-6 py-3 font-mono text-xs font-semibold text-brand-700">{entry.action}</td>
+                  <td className="px-6 py-3 font-mono text-xs text-ink-600">
                     {entry.entityType} #{entry.entityId}
                   </td>
-                  <td className="px-6 py-3 text-xs text-slate-600">{entry.details}</td>
+                  <td className="px-6 py-3 text-xs text-ink-600">{entry.details}</td>
                 </tr>
               ))}
               {auditLogs.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="px-6 py-8 text-center text-slate-500">
+                  <td colSpan={4} className="px-6 py-8 text-center text-ink-500">
                     No admin audit events recorded yet.
                   </td>
                 </tr>

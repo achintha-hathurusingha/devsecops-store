@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Lock } from 'lucide-react';
 import { ApiError } from '../api/client';
+import { BRAND } from '../brand';
 import { useAuth } from '../context/AuthContext';
 
 export function AuthPage() {
@@ -42,25 +43,25 @@ export function AuthPage() {
 
   return (
     <div className="mx-auto flex min-h-[calc(100vh-4rem)] max-w-md items-center px-4 py-12">
-      <div className="w-full rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+      <div className="w-full rounded-2xl border border-ink-200 bg-white p-8 shadow-sm">
         <div className="mb-6 flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
             <Lock className="h-5 w-5" />
           </span>
           <div>
-            <h1 className="text-xl font-bold text-slate-900">
-              {mode === 'login' ? 'Sign in to DevOps Store' : 'Create your account'}
+            <h1 className="text-xl font-bold text-ink-900">
+              {mode === 'login' ? `Sign in to ${BRAND}` : 'Create your account'}
             </h1>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-ink-500">
               {mode === 'login'
-                ? 'Access your shopping cart, orders, and dashboard'
+                ? 'Buy and sell with the same account'
                 : 'Register a customer account to place orders'}
             </p>
           </div>
         </div>
 
         {stateMessage && (
-          <div className="mb-4 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2.5 text-xs font-medium text-indigo-800">
+          <div className="mb-4 rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2.5 text-xs font-medium text-brand-800">
             {stateMessage}
           </div>
         )}
@@ -77,7 +78,7 @@ export function AuthPage() {
         <form onSubmit={handleSubmit} className="space-y-4">
           {mode === 'register' && (
             <div>
-              <label htmlFor="fullName" className="mb-1 block text-xs font-semibold text-slate-700">
+              <label htmlFor="fullName" className="mb-1 block text-xs font-semibold text-ink-700">
                 Full Name
               </label>
               <input
@@ -88,13 +89,13 @@ export function AuthPage() {
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder="Ada Lovelace"
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                className="w-full rounded-xl border border-ink-200 px-3.5 py-2.5 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
               />
             </div>
           )}
 
           <div>
-            <label htmlFor="email" className="mb-1 block text-xs font-semibold text-slate-700">
+            <label htmlFor="email" className="mb-1 block text-xs font-semibold text-ink-700">
               Email Address
             </label>
             <input
@@ -103,13 +104,13 @@ export function AuthPage() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@devopsstore.local"
-              className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+              placeholder="you@example.com"
+              className="w-full rounded-xl border border-ink-200 px-3.5 py-2.5 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
             />
           </div>
 
           <div>
-            <label htmlFor="password" className="mb-1 block text-xs font-semibold text-slate-700">
+            <label htmlFor="password" className="mb-1 block text-xs font-semibold text-ink-700">
               Password
             </label>
             <input
@@ -120,14 +121,14 @@ export function AuthPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Minimum 8 characters"
-              className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+              className="w-full rounded-xl border border-ink-200 px-3.5 py-2.5 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
             />
           </div>
 
           <button
             type="submit"
             disabled={submitting}
-            className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 disabled:bg-indigo-300"
+            className="w-full rounded-xl bg-brand-600 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-brand-500 disabled:bg-brand-300"
           >
             {submitting
               ? 'Please wait...'
@@ -137,17 +138,17 @@ export function AuthPage() {
           </button>
         </form>
 
-        <div className="mt-6 border-t border-slate-100 pt-4 text-center text-sm text-slate-600">
+        <div className="mt-6 border-t border-ink-100 pt-4 text-center text-sm text-ink-600">
           {mode === 'login' ? (
             <>
-              New to DevOps Store?{' '}
+              New to {BRAND}?{' '}
               <button
                 type="button"
                 onClick={() => {
                   setMode('register');
                   setError(null);
                 }}
-                className="font-semibold text-indigo-600 hover:underline"
+                className="font-semibold text-brand-600 hover:underline"
               >
                 Create an account
               </button>
@@ -161,7 +162,7 @@ export function AuthPage() {
                   setMode('login');
                   setError(null);
                 }}
-                className="font-semibold text-indigo-600 hover:underline"
+                className="font-semibold text-brand-600 hover:underline"
               >
                 Sign in
               </button>

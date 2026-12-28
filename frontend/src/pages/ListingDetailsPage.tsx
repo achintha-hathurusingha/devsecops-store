@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ApiError, api, listingPhotoUrl } from '../api/client';
+import { NoPhoto } from '../components/ListingCard';
 import type { PublicListing } from '../types';
-import { formatLkr, humanize } from '../utils/format';
+import { formatLkr, humanize, savingOf } from '../utils/format';
 
 function isPositiveWholeNumber(value: string | undefined): value is string {
   if (!value || !/^\d+$/.test(value)) return false;
@@ -56,7 +57,7 @@ export function ListingDetailsPage() {
   }, [validId, numericId]);
 
   if (loading) {
-    return <p className="p-10 text-center text-sm text-slate-500">Loading...</p>;
+    return <p className="p-10 text-center text-sm text-ink-500">Loading...</p>;
   }
 
   if (error) {
@@ -65,7 +66,7 @@ export function ListingDetailsPage() {
         <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
           {error}
         </div>
-        <Link to="/listings" className="mt-4 inline-block text-sm font-semibold text-indigo-700 hover:underline">
+        <Link to="/listings" className="mt-4 inline-block text-sm font-semibold text-brand-700 hover:underline">
           Back to listings
         </Link>
       </div>
@@ -75,10 +76,10 @@ export function ListingDetailsPage() {
   if (notFound || !listing) {
     return (
       <div className="mx-auto max-w-xl px-4 py-16 text-center">
-        <p className="text-base font-semibold text-slate-900">This listing is no longer available.</p>
+        <p className="text-base font-semibold text-ink-900">This listing is no longer available.</p>
         <Link
           to="/listings"
-          className="mt-6 inline-block rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
+          className="mt-6 inline-block rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-500"
         >
           Back to listings
         </Link>
@@ -92,87 +93,109 @@ export function ListingDetailsPage() {
     year: 'numeric',
   });
   const activeIndex = selectedPhoto < listing.photoIds.length ? selectedPhoto : 0;
+  const saving = savingOf(listing);
 
   return (
-    <div className="mx-auto max-w-2xl px-4 py-10">
-      <Link to="/listings" className="text-sm font-semibold text-indigo-700 hover:underline">
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+      <Link to="/listings" className="inline-block py-2 font-semibold text-brand-700 underline underline-offset-4">
         Back to listings
       </Link>
 
-      <section className="mt-4 rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-        <h1 className="text-2xl font-bold text-slate-900">{listing.title}</h1>
-        <p className="mt-2 text-2xl font-bold text-indigo-700">{formatLkr(listing.priceLkr)}</p>
-
-        {listing.photoIds.length > 0 && (
-          <div className="mt-6">
-            <img
-              src={listingPhotoUrl(listing.id, listing.photoIds[activeIndex])}
-              alt={`Photo ${activeIndex + 1} of ${listing.title}`}
-              className="h-80 w-full rounded-xl bg-slate-100 object-contain"
-            />
-            {listing.photoIds.length > 1 && (
-              <div className="mt-3 flex flex-wrap gap-2">
-                {listing.photoIds.map((photoId, index) => (
-                  <button
-                    key={photoId}
-                    type="button"
-                    aria-label={`Show photo ${index + 1}`}
-                    aria-pressed={index === activeIndex}
-                    onClick={() => setSelectedPhoto(index)}
-                    className={`overflow-hidden rounded-lg border-2 transition ${
-                      index === activeIndex
-                        ? 'border-indigo-600 ring-2 ring-indigo-100'
-                        : 'border-slate-200 hover:border-slate-300'
-                    }`}
-                  >
-                    <img
-                      src={listingPhotoUrl(listing.id, photoId)}
-                      alt=""
-                      className="h-16 w-16 object-cover"
-                    />
-                  </button>
-                ))}
-              </div>
+      <article className="mt-2 grid gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div>
+          <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-ink-100">
+            {listing.photoIds.length === 0 ? (
+              <NoPhoto deviceType={listing.deviceType} />
+            ) : (
+              <img
+                src={listingPhotoUrl(listing.id, listing.photoIds[activeIndex])}
+                alt={`Photo ${activeIndex + 1} of ${listing.title}`}
+                className="absolute inset-0 h-full w-full object-contain"
+              />
             )}
           </div>
-        )}
-
-        <dl className="mt-6 grid grid-cols-3 gap-y-3 text-sm">
-          <dt className="text-slate-500">Device type</dt>
-          <dd className="col-span-2 font-medium text-slate-900">{humanize(listing.deviceType)}</dd>
-          <dt className="text-slate-500">Brand</dt>
-          <dd className="col-span-2 text-slate-900">{listing.brand}</dd>
-          <dt className="text-slate-500">Model</dt>
-          <dd className="col-span-2 text-slate-900">{listing.model}</dd>
-          <dt className="text-slate-500">Condition</dt>
-          <dd className="col-span-2 text-slate-900">{humanize(listing.condition)}</dd>
-          <dt className="text-slate-500">Storage</dt>
-          <dd className="col-span-2 text-slate-900">{listing.storageGb} GB</dd>
-          <dt className="text-slate-500">Battery health</dt>
-          <dd className="col-span-2 text-slate-900">
-            {listing.batteryHealth === null ? 'Not stated' : `${listing.batteryHealth}%`}
-          </dd>
-        </dl>
-
-        <p className="mt-6 whitespace-pre-line break-words text-sm text-slate-700">{listing.description}</p>
-
-        <div className="mt-6 border-t border-slate-100 pt-4 text-sm text-slate-600">
-          <p>
-            Sold by {listing.sellerName}, {humanize(listing.sellerDistrict)}
-          </p>
-          <p className="mt-1 text-xs text-slate-500">Listed on {listedDate}</p>
+          {listing.photoIds.length > 1 && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {listing.photoIds.map((photoId, index) => (
+                <button
+                  key={photoId}
+                  type="button"
+                  aria-label={`Show photo ${index + 1}`}
+                  aria-pressed={index === activeIndex}
+                  onClick={() => setSelectedPhoto(index)}
+                  className={`overflow-hidden rounded-xl border-2 ${
+                    index === activeIndex ? 'border-ink-900' : 'border-ink-200 hover:border-ink-500'
+                  }`}
+                >
+                  <img src={listingPhotoUrl(listing.id, photoId)} alt="" className="h-16 w-16 object-cover sm:h-20 sm:w-20" />
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
-        {listing.deviceType === 'PHONE' && (
-          <p className="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-700">
-            The seller gave this phone&apos;s IMEI. It is kept private to protect the owner.
-          </p>
-        )}
+        <div>
+          <h1 className="text-2xl font-semibold text-ink-900">{listing.title}</h1>
+          <p className="mt-1 text-4xl font-bold tracking-tight text-ink-900">{formatLkr(listing.priceLkr)}</p>
+          {saving && listing.newPriceLkr !== null && (
+            <div className="mt-3">
+              <p className="inline-block rounded-xl bg-saving px-3 py-1.5 font-bold text-ink-900">
+                {formatLkr(saving.amount)} less than new ({saving.percent}%)
+              </p>
+              <p className="mt-1.5 text-sm text-ink-600">
+                The seller says it costs {formatLkr(listing.newPriceLkr)} new. Compare it with a shop price.
+              </p>
+            </div>
+          )}
 
-        <p className="mt-4 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-xs font-medium text-indigo-900">
-          Buying is coming soon. Never pay a seller outside this site.
-        </p>
-      </section>
+          <p className="mt-5 rounded-2xl border border-ink-900 bg-white px-4 py-3 font-medium text-ink-900">
+            Buying is coming soon. Never pay a seller outside this site.
+          </p>
+
+          <section aria-labelledby="report-heading" className="mt-6 rounded-2xl border border-ink-200 bg-white p-5">
+            <h2 id="report-heading" className="text-lg font-semibold text-ink-900">
+              Seller&apos;s report
+            </h2>
+            <dl className="mt-3 divide-y divide-dashed divide-ink-300">
+              <Row label="Condition" value={humanize(listing.condition)} />
+              <Row
+                label="Battery health"
+                value={listing.batteryHealth === null ? 'Not stated' : `${listing.batteryHealth}%`}
+              />
+              <Row label="Storage" value={`${listing.storageGb} GB`} />
+              <Row label="Device type" value={humanize(listing.deviceType)} />
+              <Row label="Brand" value={listing.brand} />
+              <Row label="Model" value={listing.model} />
+            </dl>
+            <p className="mt-3 text-sm text-ink-600">
+              These details come from the seller. Nobody from this site has inspected the item.
+            </p>
+          </section>
+        </div>
+
+        <div className="lg:col-start-1">
+          <h2 className="text-lg font-semibold text-ink-900">In the seller&apos;s words</h2>
+          <p className="mt-2 max-w-prose whitespace-pre-line break-words text-ink-800">{listing.description}</p>
+          <p className="mt-6 border-t border-ink-200 pt-4 font-medium text-ink-900">
+            Sold by {listing.sellerName}, {humanize(listing.sellerDistrict)}
+          </p>
+          <p className="mt-1 text-sm text-ink-600">Listed on {listedDate}</p>
+          {listing.deviceType === 'PHONE' && (
+            <p className="mt-1 text-sm text-ink-600">
+              The seller gave this phone&apos;s IMEI. It is kept private to protect the owner.
+            </p>
+          )}
+        </div>
+      </article>
+    </div>
+  );
+}
+
+function Row({ label, value }: Readonly<{ label: string; value: string }>) {
+  return (
+    <div className="flex justify-between gap-4 py-2.5">
+      <dt className="text-ink-600">{label}</dt>
+      <dd className="break-words text-right font-semibold text-ink-900">{value}</dd>
     </div>
   );
 }

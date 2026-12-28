@@ -9,17 +9,16 @@ describe('App integration & AuthProvider token hydration', () => {
     vi.restoreAllMocks();
   });
 
-  it('clears expired token on startup and renders storefront route', async () => {
+  it('clears expired token on startup and renders the home page', async () => {
     localStorage.setItem('devops_store_token', 'expired-jwt');
     vi.spyOn(api, 'me').mockRejectedValue(new Error('401 Unauthorized'));
-    vi.spyOn(api, 'listCategories').mockResolvedValue([]);
-    vi.spyOn(api, 'listProducts').mockResolvedValue([]);
+    vi.spyOn(api, 'searchListings').mockRejectedValue(new Error('offline'));
 
     render(<App />);
 
     await waitFor(() => {
       expect(localStorage.getItem('devops_store_token')).toBeNull();
     });
-    expect(screen.getByText(/modern devops store/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Know the phone before you buy it.' })).toBeInTheDocument();
   });
 });

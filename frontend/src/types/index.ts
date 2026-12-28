@@ -198,6 +198,8 @@ export interface ListingPayload {
   /** Phones only. Laptops must send null. */
   imei: string | null;
   priceLkr: number;
+  /** What the seller says the same item costs new. Null when not given. */
+  newPriceLkr: number | null;
 }
 
 /** A listing as its owner sees it, including the full IMEI. */

@@ -41,15 +41,15 @@ export function AdminSellersPage() {
   }, [token, isAdmin, status, page, reloads]);
 
   if (loading) {
-    return <p className="p-10 text-center text-sm text-slate-500">Loading...</p>;
+    return <p className="p-10 text-center text-sm text-ink-500">Loading...</p>;
   }
 
   if (!isAdmin || !token) {
     return (
       <div className="mx-auto max-w-xl px-4 py-16 text-center">
         <ShieldAlert className="mx-auto h-12 w-12 text-amber-500" />
-        <h1 className="mt-4 text-2xl font-bold text-slate-900">Administrator Access Required</h1>
-        <p className="mt-2 text-sm text-slate-600">
+        <h1 className="mt-4 text-2xl font-bold text-ink-900">Administrator Access Required</h1>
+        <p className="mt-2 text-sm text-ink-600">
           Sign in with an administrator account to review seller applications.
         </p>
       </div>
@@ -80,8 +80,8 @@ export function AdminSellersPage() {
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
-      <h1 className="text-2xl font-bold text-slate-900">Seller applications</h1>
-      <p className="text-sm text-slate-500">Oldest first. Every decision is recorded in the audit log.</p>
+      <h1 className="text-2xl font-bold text-ink-900">Seller applications</h1>
+      <p className="text-sm text-ink-500">Oldest first. Every decision is recorded in the audit log.</p>
 
       <div className="mt-6 flex gap-2">
         {TABS.map((tab) => (
@@ -91,7 +91,7 @@ export function AdminSellersPage() {
             aria-pressed={status === tab}
             onClick={() => goTo(tab, 0)}
             className={`rounded-lg px-3 py-2 text-sm font-medium ${
-              status === tab ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-100'
+              status === tab ? 'bg-brand-600 text-white' : 'bg-white text-ink-600 hover:bg-ink-100'
             }`}
           >
             {humanize(tab)}
@@ -110,9 +110,9 @@ export function AdminSellersPage() {
         </div>
       )}
 
-      {!result && !error && <p className="mt-6 text-sm text-slate-500">Loading applications...</p>}
+      {!result && !error && <p className="mt-6 text-sm text-ink-500">Loading applications...</p>}
       {result?.items.length === 0 && (
-        <p className="mt-6 rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+        <p className="mt-6 rounded-2xl border border-ink-200 bg-white p-8 text-center text-sm text-ink-500">
           No {status.toLowerCase()} applications.
         </p>
       )}
@@ -129,13 +129,13 @@ export function AdminSellersPage() {
 
       {result && result.totalPages > 1 && (
         <div className="mt-6 flex items-center justify-between text-sm">
-          <button type="button" disabled={!result.hasPrevious} onClick={() => goTo(status, result.page - 1)} className="font-semibold text-indigo-700 disabled:text-slate-300">
+          <button type="button" disabled={!result.hasPrevious} onClick={() => goTo(status, result.page - 1)} className="font-semibold text-brand-700 disabled:text-ink-300">
             Previous
           </button>
-          <span className="text-slate-500">
+          <span className="text-ink-500">
             Page {result.page + 1} of {result.totalPages}
           </span>
-          <button type="button" disabled={!result.hasNext} onClick={() => goTo(status, result.page + 1)} className="font-semibold text-indigo-700 disabled:text-slate-300">
+          <button type="button" disabled={!result.hasNext} onClick={() => goTo(status, result.page + 1)} className="font-semibold text-brand-700 disabled:text-ink-300">
             Next
           </button>
         </div>
@@ -167,17 +167,17 @@ function ApplicationCard({ review, onApprove, onReject }: Readonly<ApplicationCa
   };
 
   return (
-    <li className="rounded-2xl border border-slate-200 bg-white p-6">
-      <h2 className="font-bold text-slate-900">{profile.displayName}</h2>
-      <p className="text-xs text-slate-500">
+    <li className="rounded-2xl border border-ink-200 bg-white p-6">
+      <h2 className="font-bold text-ink-900">{profile.displayName}</h2>
+      <p className="text-xs text-ink-500">
         {review.applicantName} · {review.applicantEmail} · {humanize(profile.district)} · {profile.phone}
       </p>
-      <p className="mt-3 whitespace-pre-line break-words text-sm text-slate-700">{profile.bio}</p>
+      <p className="mt-3 whitespace-pre-line break-words text-sm text-ink-700">{profile.bio}</p>
       {profile.rejectionReason && (
         <p className="mt-3 break-words text-sm text-rose-700">Reason given: {profile.rejectionReason}</p>
       )}
       {profile.status === 'PENDING' && (
-        <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
+        <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-ink-100 pt-4">
           <button
             type="button"
             disabled={busy}
@@ -195,7 +195,7 @@ function ApplicationCard({ review, onApprove, onReject }: Readonly<ApplicationCa
               placeholder="Reason the applicant will see"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm"
+              className="min-w-0 flex-1 rounded-xl border border-ink-200 px-3 py-2 text-sm"
             />
             <button
               type="submit"

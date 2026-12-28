@@ -33,10 +33,10 @@ export function OrdersPage() {
   if (!user || !token) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-16 text-center">
-        <h1 className="text-2xl font-bold text-slate-900">Sign in to view your orders</h1>
+        <h1 className="text-2xl font-bold text-ink-900">Sign in to view your orders</h1>
         <Link
           to="/auth"
-          className="mt-4 inline-block rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white"
+          className="mt-4 inline-block rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white"
         >
           Sign in
         </Link>
@@ -59,7 +59,7 @@ export function OrdersPage() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-2xl font-bold text-slate-900">Order History &amp; Tracking</h1>
+      <h1 className="text-2xl font-bold text-ink-900">Order History &amp; Tracking</h1>
 
       {newOrderNumber && (
         <div
@@ -72,9 +72,9 @@ export function OrdersPage() {
       )}
 
       {/* Tracking Lookup */}
-      <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-        <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
-          <Truck className="h-4 w-4 text-indigo-600" />
+      <section className="mt-6 rounded-2xl border border-ink-200 bg-white p-5 shadow-xs">
+        <h2 className="flex items-center gap-2 text-sm font-bold text-ink-900">
+          <Truck className="h-4 w-4 text-brand-600" />
           Track an Order
         </h2>
         <form onSubmit={handleTrack} className="mt-3 flex gap-2">
@@ -83,11 +83,11 @@ export function OrdersPage() {
             value={trackQuery}
             onChange={(e) => setTrackQuery(e.target.value)}
             placeholder="Enter order number (e.g. ORD-1A2B3C4D)"
-            className="flex-1 rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-mono focus:border-indigo-500 focus:outline-none"
+            className="flex-1 rounded-xl border border-ink-200 px-3.5 py-2 text-sm font-mono focus:border-brand-500 focus:outline-none"
           />
           <button
             type="submit"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-ink-900 px-4 py-2 text-sm font-semibold text-white hover:bg-ink-800"
           >
             <Search className="h-4 w-4" />
             Track
@@ -97,10 +97,10 @@ export function OrdersPage() {
         {trackError && <p className="mt-2 text-sm text-rose-600">{trackError}</p>}
 
         {trackedOrder && (
-          <div className="mt-4 rounded-xl bg-slate-50 p-4">
+          <div className="mt-4 rounded-xl bg-ink-50 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-              <span className="font-mono font-bold text-slate-900">{trackedOrder.orderNumber}</span>
-              <span className="text-xs text-slate-600">
+              <span className="font-mono font-bold text-ink-900">{trackedOrder.orderNumber}</span>
+              <span className="text-xs text-ink-600">
                 Tracking: <span className="font-mono">{trackedOrder.trackingNumber || 'Pending'}</span>
               </span>
             </div>
@@ -111,11 +111,11 @@ export function OrdersPage() {
                 return (
                   <div key={step} className="text-center">
                     <div
-                      className={`h-2 rounded-full ${reached ? 'bg-indigo-600' : 'bg-slate-200'}`}
+                      className={`h-2 rounded-full ${reached ? 'bg-brand-600' : 'bg-ink-200'}`}
                     />
                     <span
                       className={`mt-1 block text-[10px] font-semibold ${
-                        reached ? 'text-indigo-700' : 'text-slate-400'
+                        reached ? 'text-brand-700' : 'text-ink-400'
                       }`}
                     >
                       {step}
@@ -131,31 +131,31 @@ export function OrdersPage() {
       {/* Order List */}
       <section className="mt-8 space-y-4">
         {loading ? (
-          <div className="h-32 animate-pulse rounded-2xl bg-slate-200/70" />
+          <div className="h-32 animate-pulse rounded-2xl bg-ink-200/70" />
         ) : orders.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
+          <div className="rounded-2xl border border-dashed border-ink-300 bg-white p-10 text-center text-sm text-ink-500">
             You have not placed any orders yet.
           </div>
         ) : (
           orders.map((order) => (
             <article
               key={order.id}
-              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
+              className="rounded-2xl border border-ink-200 bg-white p-5 shadow-xs"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-100 pb-3">
                 <div>
-                  <span className="font-mono text-sm font-bold text-slate-900">
+                  <span className="font-mono text-sm font-bold text-ink-900">
                     {order.orderNumber}
                   </span>
-                  <span className="ml-3 text-xs text-slate-500">
+                  <span className="ml-3 text-xs text-ink-500">
                     {new Date(order.createdAt).toLocaleString()}
                   </span>
                 </div>
                 <div className="flex items-center gap-3">
-                  <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
+                  <span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700">
                     {order.status}
                   </span>
-                  <span className="text-base font-bold text-slate-900">
+                  <span className="text-base font-bold text-ink-900">
                     ${order.totalAmount.toFixed(2)}
                   </span>
                 </div>
@@ -163,7 +163,7 @@ export function OrdersPage() {
 
               <div className="mt-3 space-y-1.5 text-sm">
                 {order.items.map((item) => (
-                  <div key={`${order.id}-${item.productId}`} className="flex justify-between text-slate-700">
+                  <div key={`${order.id}-${item.productId}`} className="flex justify-between text-ink-700">
                     <span>
                       {item.productName} × {item.quantity}
                     </span>
@@ -172,7 +172,7 @@ export function OrdersPage() {
                 ))}
               </div>
 
-              <div className="mt-3 flex flex-wrap justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500">
+              <div className="mt-3 flex flex-wrap justify-between gap-2 border-t border-ink-100 pt-3 text-xs text-ink-500">
                 <span>Ship to: {order.shippingAddress}</span>
                 <span>Tracking: {order.trackingNumber || 'Not assigned'}</span>
               </div>

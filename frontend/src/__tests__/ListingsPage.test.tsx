@@ -17,6 +17,7 @@ const phoneListing: PublicListing = {
   storageGb: 256,
   batteryHealth: 94,
   priceLkr: 195000,
+  newPriceLkr: null,
   sellerName: 'Nimali Mobiles',
   sellerDistrict: 'NUWARA_ELIYA',
   photoIds: [],
@@ -34,6 +35,7 @@ const laptopListing: PublicListing = {
   storageGb: 512,
   batteryHealth: null,
   priceLkr: 240000,
+  newPriceLkr: null,
   sellerName: 'Colombo Tech',
   sellerDistrict: 'COLOMBO',
   photoIds: [],
@@ -117,8 +119,10 @@ describe('ListingsPage', () => {
     expect(cardLink).toHaveAttribute('href', '/listings/11');
     expect(screen.getByRole('heading', { name: 'Pixel 8 Pro' })).toBeInTheDocument();
     expect(screen.getByText('LKR 195,000')).toBeInTheDocument();
-    expect(screen.getByText('Google · GC3VE · Like New · 256 GB · Battery 94%')).toBeInTheDocument();
-    expect(screen.getByText('Nuwara Eliya', { selector: 'p' })).toBeInTheDocument();
+    expect(cardLink).toHaveTextContent('ConditionLike New');
+    expect(cardLink).toHaveTextContent('Battery94%');
+    expect(cardLink).toHaveTextContent('Storage256 GB');
+    expect(cardLink).toHaveTextContent('Approved seller, Nuwara Eliya');
   });
 
   it('ignores invalid URL values', async () => {
@@ -135,7 +139,7 @@ describe('ListingsPage', () => {
     expect(screen.getByLabelText('Condition')).toHaveValue('');
     expect(screen.getByLabelText('District')).toHaveValue('');
     expect(screen.getByLabelText('Sort by')).toHaveValue('newest');
-    expect(screen.getByText('Lenovo · Gen 3 · Good · 512 GB')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /ThinkPad T14/ })).toHaveTextContent('BatteryNot stated');
   });
 
   it('applies filters on submit and resets page to 0', async () => {
@@ -236,11 +240,25 @@ describe('ListingsPage', () => {
 
   it('shows empty state when no listings match', async () => {
     vi.spyOn(api, 'searchListings').mockResolvedValue(paged([], 0, 0, 0));
-    renderPage();
+    renderPage('/listings?q=nokia');
 
     expect(await screen.findByText('0 listings found')).toBeInTheDocument();
     expect(screen.getByText('No listings match your search.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Next' })).not.toBeInTheDocument();
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Show all listings' }));
+    expect(await screen.findByText('Nothing is for sale yet.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Sell something' })).toHaveAttribute('href', '/sell');
+  });
+
+  it('says how many filters are set and opens them on request', async () => {
+    vi.spyOn(api, 'searchListings').mockResolvedValue(paged([phoneListing]));
+    renderPage('/listings?q=pixel&deviceType=PHONE&minPrice=1000&sort=price_asc');
+
+    const toggle = await screen.findByRole('button', { name: 'Filters (2)' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.setup().click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('shows error and repeats search when Try again is clicked', async () => {

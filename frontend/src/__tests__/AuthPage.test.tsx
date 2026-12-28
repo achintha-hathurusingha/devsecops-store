@@ -23,7 +23,7 @@ describe('AuthPage', () => {
     );
 
     expect(screen.getByText('Sign in first.')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /sign in to devops store/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /sign in to safehand/i })).toBeInTheDocument();
     expect(screen.queryByLabelText(/full name/i)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /create an account/i }));
@@ -31,7 +31,7 @@ describe('AuthPage', () => {
     expect(screen.getByLabelText(/full name/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /^sign in$/i }));
-    expect(screen.getByRole('heading', { name: /sign in to devops store/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /sign in to safehand/i })).toBeInTheDocument();
   });
 
   it('logs in and registers successfully and displays field and generic errors', async () => {

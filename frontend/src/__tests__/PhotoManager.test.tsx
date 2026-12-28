@@ -22,6 +22,7 @@ const baseListing: MyListing = {
   batteryHealth: 91,
   imei: '123456789012345',
   priceLkr: 210000,
+  newPriceLkr: null,
   status: 'ACTIVE',
   photoIds: [],
   createdAt: '2026-12-28T10:00:00Z',

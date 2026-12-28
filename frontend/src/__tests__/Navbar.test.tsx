@@ -27,6 +27,8 @@ describe('Navbar', () => {
     expect(screen.getByRole('link', { name: /sign in/i })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /orders/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /admin/i })).not.toBeInTheDocument();
+    // The cart belongs to the old gear shop, so it stays out of the way until it holds something.
+    expect(screen.queryByRole('link', { name: /cart/i })).not.toBeInTheDocument();
   });
 
   it('renders admin link, cart badge, and signs out cleanly', async () => {
