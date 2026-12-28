@@ -60,7 +60,12 @@ public final class ListingDtos {
             @DecimalMin(value = "1", message = "Price must be at least LKR 1")
             @DecimalMax(value = "50000000", message = "Price must be at most LKR 50,000,000")
             @Digits(integer = 8, fraction = 2, message = "Price can have at most 2 decimal places")
-            BigDecimal priceLkr
+            BigDecimal priceLkr,
+
+            @DecimalMin(value = "1", message = "Price when new must be at least LKR 1")
+            @DecimalMax(value = "50000000", message = "Price when new must be at most LKR 50,000,000")
+            @Digits(integer = 8, fraction = 2, message = "Price when new can have at most 2 decimal places")
+            BigDecimal newPriceLkr
     ) {
         /** Trims before validation, so spaces cannot make a short title look long enough. */
         public ListingRequest {
@@ -85,6 +90,7 @@ public final class ListingDtos {
             Integer batteryHealth,
             String imei,
             BigDecimal priceLkr,
+            BigDecimal newPriceLkr,
             ListingStatus status,
             List<Long> photoIds,
             Instant createdAt,
@@ -103,6 +109,7 @@ public final class ListingDtos {
                     listing.getBatteryHealth(),
                     listing.getImei(),
                     listing.getPriceLkr(),
+                    listing.getNewPriceLkr(),
                     listing.getStatus(),
                     photoIds,
                     listing.getCreatedAt(),
@@ -152,6 +159,8 @@ public final class ListingDtos {
             int storageGb,
             Integer batteryHealth,
             BigDecimal priceLkr,
+            /* The seller's own figure, which nobody has checked. */
+            BigDecimal newPriceLkr,
             String sellerName,
             District sellerDistrict,
             List<Long> photoIds,
@@ -169,6 +178,7 @@ public final class ListingDtos {
                     listing.getStorageGb(),
                     listing.getBatteryHealth(),
                     listing.getPriceLkr(),
+                    listing.getNewPriceLkr(),
                     listing.getSeller().getDisplayName(),
                     listing.getSeller().getDistrict(),
                     photoIds,

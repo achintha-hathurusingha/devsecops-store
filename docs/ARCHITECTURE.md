@@ -8,7 +8,7 @@ Modern DevOps Store is a containerized 3-tier e-commerce platform built as a **m
 flowchart LR
     Browser["Browser / Playwright E2E"] --> Nginx["Frontend Container (Nginx + React SPA)"]
     Nginx -->|/api, /actuator, /swagger-ui| Backend["Backend Container (Spring Boot 4 / Java 21)"]
-    Backend --> MySQL[("MySQL 8.4 + Flyway V1-V5")]
+    Backend --> MySQL[("MySQL 8.4 + Flyway V1-V5.1")]
     Backend --> Redis[("Redis / Valkey 8 Cache")]
 ```
 
@@ -97,4 +97,4 @@ Reserve headroom above peak surge connections for Flyway, monitoring, and admin 
 - **Release Identification**: `spring-boot:build-info` + `ReleaseInfoContributor` expose safe metadata (`name`, `environment`, `version`, `commit`) at `/actuator/info` with `management.info.env.enabled=false`.
 - **Custom Micrometer Metrics**: `store.checkout.success`, `store.checkout.failure`, `store.checkout.db_retry`, `store.checkout.db_retry_exhausted`, `store.checkout.idempotent_replay`, `store.checkout.idempotent_conflict`, `store.cache.errors`, `store.cache.recovery_clear`, `store.admin.audit.events`.
 
-See [ROLLING_DEPLOYMENT_AND_MIGRATIONS.md](ROLLING_DEPLOYMENT_AND_MIGRATIONS.md) for expand-only V3 to V5 migration safety, mixed-version `@Version` considerations, and rollback procedures.
+See [ROLLING_DEPLOYMENT_AND_MIGRATIONS.md](ROLLING_DEPLOYMENT_AND_MIGRATIONS.md) for expand-only V3 to V5.1 migration safety, mixed-version `@Version` considerations, and rollback procedures.

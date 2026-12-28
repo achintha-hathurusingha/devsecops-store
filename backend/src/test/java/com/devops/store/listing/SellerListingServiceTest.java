@@ -85,6 +85,18 @@ class SellerListingServiceTest {
     }
 
     @Test
+    void priceWhenNewIsOptionalButMustBeHigherThanThePrice() {
+        assertThat(service.create(EMAIL, request(DeviceType.PHONE, IMEI)).newPriceLkr()).isNull();
+        assertThat(service.create(EMAIL, request(DeviceType.PHONE, IMEI, "50000.01")).newPriceLkr())
+                .isEqualByComparingTo("50000.01");
+        for (String tooLow : List.of("50000", "49999.99", "1")) {
+            assertThatThrownBy(() -> service.create(EMAIL, request(DeviceType.PHONE, IMEI, tooLow)))
+                    .isInstanceOf(BadRequestException.class)
+                    .hasMessage("Price when new must be higher than your price");
+        }
+    }
+
+    @Test
     void onlyApprovedSellersGetIn() {
         SellerProfile pending = mock(SellerProfile.class);
         when(pending.getStatus()).thenReturn(SellerStatus.PENDING);
@@ -155,7 +167,12 @@ class SellerListingServiceTest {
     }
 
     private ListingDtos.ListingRequest request(DeviceType deviceType, String imei) {
+        return request(deviceType, imei, null);
+    }
+
+    private ListingDtos.ListingRequest request(DeviceType deviceType, String imei, String newPrice) {
         return new ListingDtos.ListingRequest(deviceType, "  Used device ", "Brand", "Model", "Works well",
-                ItemCondition.GOOD, 128, 90, imei, new BigDecimal("50000"));
+                ItemCondition.GOOD, 128, 90, imei, new BigDecimal("50000"),
+                newPrice == null ? null : new BigDecimal(newPrice));
     }
 }

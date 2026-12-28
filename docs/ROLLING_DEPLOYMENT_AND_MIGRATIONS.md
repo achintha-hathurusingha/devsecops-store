@@ -1,6 +1,6 @@
 # Rolling Deployment & Database Migration Strategy
 
-## 1. Expand-Only Schema Policy (V3 to V5)
+## 1. Expand-Only Schema Policy (V3 to V5.1)
 
 These migrations are strictly **additive (expand-only)** so old (`v1`) and new (`v2`) ECS replicas can run concurrently against the same MySQL 8.4 database during rolling updates and roll back without destructive DDL:
 
@@ -9,6 +9,7 @@ These migrations are strictly **additive (expand-only)** so old (`v1`) and new (
 | `V3__catalog_featured_and_inventory_version.sql` | Adds `products.featured` (`DEFAULT FALSE`), `products.version` (`DEFAULT 0`), `CHECK (stock_quantity >= 0)`, composite indexes `(active, featured, id)` and `(active, price, id)`, and flags 3 flagship seed SKUs `featured = TRUE`. | Old `INSERT` statements omitting `featured`/`version` succeed using column defaults. Old `SELECT` statements ignore the new columns. | Safe — no columns dropped, renamed, or tightened to `NOT NULL` without a default. |
 | `V4__checkout_idempotency_and_admin_audit.sql` | Creates new tables `checkout_idempotency` and `admin_audit_logs`. | Completely invisible to `v1` code; existing `orders`, `order_items`, `cart_items`, and `users` tables are unaltered. | Safe — tables remain dormant if rolling back to `v1`. |
 | `V5__sellers_and_listings.sql` | Creates new tables `seller_profiles`, `listings` and `listing_photos`. | Invisible to older code; no existing table is altered. | Safe — tables remain dormant after a rollback. |
+| `V5_1__listing_new_price.sql` | Adds the optional column `listings.new_price_lkr`. | Older versions ignore it, and existing rows stay `NULL`. | Safe - the column stays unused if rolling back. |
 
 ### Pre-Flight Data Validation (Before Applying V3)
 MySQL 8.4 validates existing rows when adding `chk_products_stock_non_negative`. Run this check on any pre-existing database before deploying:
