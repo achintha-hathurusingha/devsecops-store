@@ -84,13 +84,13 @@ describe('ListingFormPage', () => {
     expect(screen.getByText('This is a demo. Use a made-up listing and IMEI.')).toBeInTheDocument();
     expect(screen.getByText('Dial *#06# to find it. Buyers never see the full number.')).toBeInTheDocument();
 
-    await user.selectOptions(screen.getByLabelText('Device type'), 'PHONE');
+    expect(screen.getByRole('radio', { name: 'Phone' })).toBeChecked();
     await user.type(screen.getByLabelText('Title'), 'iPhone 15 Pro');
     await user.type(screen.getByLabelText('Brand'), 'Apple');
     await user.type(screen.getByLabelText('Model'), 'A3102');
     await user.selectOptions(screen.getByLabelText('Condition'), 'GOOD');
     await user.type(screen.getByLabelText('Storage (GB)'), '256');
-    await user.type(screen.getByLabelText('Battery health (%)'), '95');
+    await user.type(screen.getByLabelText('Battery health (%), optional'), '95');
     await user.type(screen.getByLabelText('IMEI'), '111222333444555');
     await user.type(screen.getByLabelText('Price (LKR)'), '315000');
     await user.type(screen.getByLabelText('Price when new (LKR), optional'), '260000');
@@ -137,14 +137,14 @@ describe('ListingFormPage', () => {
     vi.spyOn(api, 'getMyListing').mockResolvedValue(createdLaptop);
     renderPage();
 
-    await user.selectOptions(await screen.findByLabelText('Device type'), 'LAPTOP');
+    await user.click(await screen.findByRole('radio', { name: 'Laptop' }));
     expect(screen.queryByLabelText('IMEI')).not.toBeInTheDocument();
 
     await user.type(screen.getByLabelText('Title'), 'MacBook Air M2');
     await user.type(screen.getByLabelText('Brand'), 'Apple');
     await user.type(screen.getByLabelText('Model'), 'A2681');
     await user.type(screen.getByLabelText('Storage (GB)'), '512');
-    await user.type(screen.getByLabelText('Battery health (%)'), '92');
+    await user.type(screen.getByLabelText('Battery health (%), optional'), '92');
     await user.type(screen.getByLabelText('Price (LKR)'), '280000');
     await user.type(screen.getByLabelText('Description'), 'Lightly used');
     await user.click(screen.getByRole('button', { name: 'Publish listing' }));
@@ -197,13 +197,13 @@ describe('ListingFormPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Edit listing' })).toBeInTheDocument();
     expect(get).toHaveBeenCalledWith('jwt', 5);
-    expect(screen.getByLabelText('Device type')).toHaveValue('PHONE');
+    expect(screen.getByRole('radio', { name: 'Phone' })).toBeChecked();
     expect(screen.getByLabelText('Title')).toHaveValue('Galaxy S23 Ultra');
     expect(screen.getByLabelText('Brand')).toHaveValue('Samsung');
     expect(screen.getByLabelText('Model')).toHaveValue('SM-S918B');
     expect(screen.getByLabelText('Condition')).toHaveValue('GOOD');
     expect(screen.getByLabelText('Storage (GB)')).toHaveValue(256);
-    expect(screen.getByLabelText('Battery health (%)')).toHaveValue(91);
+    expect(screen.getByLabelText('Battery health (%), optional')).toHaveValue(91);
     expect(screen.getByLabelText('IMEI')).toHaveValue('123456789012345');
     expect(screen.getByLabelText('Price (LKR)')).toHaveValue(210000);
     expect(screen.getByLabelText('Description')).toHaveValue('Mint condition with case');

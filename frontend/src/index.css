@@ -41,6 +41,11 @@
 }
 
 @layer base {
+  /* Keeps a field the browser jumps to, such as one with a mistake, clear of the fixed menu. */
+  html {
+    scroll-padding-top: 8rem;
+  }
+
   :focus-visible {
     outline: 2px solid var(--color-brand-600);
     outline-offset: 2px;
