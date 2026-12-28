@@ -1,7 +1,9 @@
-import { useEffect, useState, type ChangeEvent } from 'react';
+import { useState, type ChangeEvent } from 'react';
 import { api } from '../api/client';
+import { useMyPhoto } from '../hooks/useMyPhoto';
 import { MAX_LISTING_PHOTOS, type MyListing } from '../types';
 import { shrinkPhoto } from '../utils/photo';
+import { CoverBadge } from './PhotoPicker';
 
 export interface PhotoManagerProps {
   token: string;
@@ -19,50 +21,26 @@ interface PhotoTileProps {
 }
 
 function PhotoTile({ token, listingId, photoId, number, busy, onDelete }: Readonly<PhotoTileProps>) {
-  const [src, setSrc] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    let objectUrl: string | null = null;
-    setSrc(null);
-    setFailed(false);
-    api
-      .getMyListingPhoto(token, listingId, photoId)
-      .then((blob) => {
-        if (!active) return;
-        objectUrl = URL.createObjectURL(blob);
-        setSrc(objectUrl);
-      })
-      .catch(() => {
-        if (!active) return;
-        setFailed(true);
-      });
-    return () => {
-      active = false;
-      if (objectUrl) {
-        URL.revokeObjectURL(objectUrl);
-      }
-    };
-  }, [token, listingId, photoId]);
+  const { src, failed } = useMyPhoto(token, listingId, photoId);
+  let content = <span className="text-sm text-ink-600">Loading...</span>;
+  if (failed) {
+    content = <p className="px-2 text-center text-sm text-ink-600">Photo {number} could not be loaded</p>;
+  } else if (src) {
+    content = <img src={src} alt={`Photo ${number}`} className="absolute inset-0 h-full w-full object-cover" />;
+  }
 
   return (
     <div className="flex flex-col overflow-hidden rounded-xl border border-ink-200 bg-ink-50">
-      <div className="flex h-32 items-center justify-center bg-ink-100">
-        {failed ? (
-          <p className="px-2 text-center text-xs text-ink-600">Photo {number} could not be loaded</p>
-        ) : src ? (
-          <img src={src} alt={`Photo ${number}`} className="h-full w-full object-cover" />
-        ) : (
-          <span className="text-xs text-ink-400">Loading...</span>
-        )}
+      <div className="relative flex aspect-[4/3] items-center justify-center bg-ink-100">
+        {content}
+        {number === 1 && <CoverBadge />}
       </div>
       <button
         type="button"
         disabled={busy}
         aria-label={`Delete photo ${number}`}
         onClick={() => onDelete(photoId)}
-        className="border-t border-ink-200 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:text-ink-300"
+        className="border-t border-ink-200 bg-white px-3 py-2.5 text-sm font-semibold text-rose-700 hover:bg-rose-50 disabled:text-ink-500"
       >
         Delete
       </button>
@@ -113,10 +91,10 @@ export function PhotoManager({ token, listing, onChange }: Readonly<PhotoManager
 
   return (
     <div>
-      <h2 className="text-lg font-bold text-ink-900">
+      <h2 className="text-lg font-semibold text-ink-900">
         Photos ({photoCount} of {MAX_LISTING_PHOTOS})
       </h2>
-      <p className="mt-1 text-xs text-ink-600">The first photo is the cover buyers see in search.</p>
+      <p className="mt-1 text-sm text-ink-600">The first photo is the cover buyers see in search.</p>
 
       {error && (
         <div
@@ -149,7 +127,7 @@ export function PhotoManager({ token, listing, onChange }: Readonly<PhotoManager
         </p>
       ) : (
         <div className="mt-4">
-          <label htmlFor="listing-photo-upload" className="mb-1 block text-xs font-semibold text-ink-700">
+          <label htmlFor="listing-photo-upload" className="mb-1 block text-sm font-semibold text-ink-800">
             Add a photo
           </label>
           <input
@@ -158,9 +136,9 @@ export function PhotoManager({ token, listing, onChange }: Readonly<PhotoManager
             accept="image/jpeg,image/png"
             disabled={busy}
             onChange={(e) => void handleFileChange(e)}
-            className="block w-full text-sm text-ink-600 file:mr-3 file:rounded-xl file:border-0 file:bg-brand-50 file:px-4 file:py-2 file:text-xs file:font-semibold file:text-brand-700 hover:file:bg-brand-100 disabled:opacity-50"
+            className="block w-full text-sm text-ink-600 file:mr-3 file:rounded-xl file:border-0 file:bg-brand-50 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-brand-700 hover:file:bg-brand-100 disabled:opacity-50"
           />
-          {uploading && <p className="mt-2 text-xs font-medium text-ink-600">Uploading...</p>}
+          {uploading && <p className="mt-2 text-sm font-medium text-ink-600">Uploading...</p>}
         </div>
       )}
     </div>
