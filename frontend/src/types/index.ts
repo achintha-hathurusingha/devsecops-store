@@ -1,4 +1,4 @@
-export type Role = 'CUSTOMER' | 'ADMIN';
+export type Role = 'CUSTOMER' | 'MODERATOR' | 'ADMIN';
 
 export interface UserProfile {
   id: number;
@@ -186,6 +186,9 @@ export const MAX_LISTING_PHOTOS = 5;
 
 export type ListingStatus = 'ACTIVE' | 'PAUSED';
 
+/** Whether an item can still be bought. The seller controls only the status above. */
+export type SaleState = 'FOR_SALE' | 'RESERVED' | 'SOLD';
+
 export interface ListingPayload {
   deviceType: DeviceType;
   title: string;
@@ -206,6 +209,7 @@ export interface ListingPayload {
 export interface MyListing extends ListingPayload {
   id: number;
   status: ListingStatus;
+  saleState: SaleState;
   /** In display order. The first photo is the cover. */
   photoIds: number[];
   createdAt: string;
@@ -234,4 +238,84 @@ export interface ListingSearchParams {
   sort: ListingSortOption;
   page: number;
   size: number;
+}
+
+export type DealStatus =
+  | 'RESERVED'
+  | 'EXPIRED'
+  | 'FUNDED'
+  | 'SHIPPED'
+  | 'DELIVERED'
+  | 'DISPUTED'
+  | 'COMPLETED'
+  | 'REFUND_PENDING'
+  | 'REFUNDED';
+
+export type DealRole = 'BUYER' | 'SELLER' | 'MODERATOR';
+
+export type DealAction =
+  | 'PAY'
+  | 'CANCEL'
+  | 'SHIP'
+  | 'CONFIRM_DELIVERY'
+  | 'REPORT_DELIVERED'
+  | 'ACCEPT'
+  | 'REPORT_PROBLEM'
+  | 'RELEASE'
+  | 'REFUND';
+
+export type DealActionBody = { note: string } | { carrier: string; trackingNumber: string };
+
+export interface DealSummary {
+  id: number;
+  /** Who the person looking at it is. */
+  role: DealRole;
+  status: DealStatus;
+  title: string;
+  deviceType: DeviceType;
+  priceLkr: number;
+  deadlineAt: string | null;
+  /** What this person may do now, decided by the server. */
+  actions: DealAction[];
+  photoIds: number[];
+  createdAt: string;
+}
+
+export interface DealEvent {
+  status: DealStatus;
+  actor: DealRole | 'SYSTEM';
+  note: string | null;
+  createdAt: string;
+}
+
+/** Fields that this person may not see are null. */
+export interface DealDetails {
+  summary: DealSummary;
+  condition: ItemCondition;
+  storageGb: number;
+  batteryHealth: number | null;
+  description: string;
+  sellerName: string;
+  buyerName: string | null;
+  deliveryAddress: string | null;
+  carrier: string | null;
+  trackingNumber: string | null;
+  commissionLkr: number | null;
+  sellerReceivesLkr: number | null;
+  history: DealEvent[];
+}
+
+export interface StartDealPayload {
+  listingId: number;
+  /** The price the buyer saw. The server refuses if it has changed. */
+  expectedPriceLkr: number;
+  deliveryAddress: string;
+}
+
+export interface TrialBalance {
+  accounts: { code: string; name: string; balanceLkr: number }[];
+  totalDebitsLkr: number;
+  totalCreditsLkr: number;
+  unbalancedTransactions: number;
+  balanced: boolean;
 }

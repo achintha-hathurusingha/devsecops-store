@@ -170,6 +170,8 @@ function ListingRow({ token, listing, onToggle }: Readonly<ListingRowProps>) {
   const cover = useMyPhoto(token, listing.id, listing.photoIds[0]);
   const saving = savingOf(listing);
   const isActive = listing.status === 'ACTIVE';
+  const hasBuyer = listing.saleState === 'RESERVED' || listing.saleState === 'SOLD';
+  const stateLabel = hasBuyer ? humanize(listing.saleState) : humanize(listing.status);
   const actionLabel = isActive ? 'Pause' : 'Resume';
   const editPath = `/sell/listings/${listing.id}/edit`;
 
@@ -207,7 +209,7 @@ function ListingRow({ token, listing, onToggle }: Readonly<ListingRowProps>) {
               isActive ? 'bg-brand-100 text-brand-800' : 'bg-ink-100 text-ink-700'
             }`}
           >
-            {humanize(listing.status)}
+            {stateLabel}
           </span>
         </div>
         <h2 className="mt-0.5 break-words text-ink-800">{listing.title}</h2>
@@ -219,21 +221,29 @@ function ListingRow({ token, listing, onToggle }: Readonly<ListingRowProps>) {
             {saving.percent}% less than new
           </p>
         )}
-        {!isActive && <p className="mt-2 text-sm text-ink-600">Buyers cannot see this until you resume it.</p>}
+        {!isActive && !hasBuyer && <p className="mt-2 text-sm text-ink-600">Buyers cannot see this until you resume it.</p>}
         <div className="mt-4 flex flex-wrap gap-2 sm:mt-auto sm:pt-4">
-          <Link to={editPath} aria-label={`Edit ${listing.title}`} className={secondaryButtonClass}>
-            {listing.photoIds.length === 0 ? 'Edit and add photos' : 'Edit'}
-          </Link>
-          <button
-            type="button"
-            disabled={busy}
-            aria-label={`${actionLabel} ${listing.title}`}
-            onClick={() => void handleToggle()}
-            className={secondaryButtonClass}
-          >
-            {actionLabel}
-          </button>
-          {isActive && (
+          {hasBuyer ? (
+            <Link to="/deals?role=SELLER" className={secondaryButtonClass}>
+              See the deal
+            </Link>
+          ) : (
+            <>
+              <Link to={editPath} aria-label={`Edit ${listing.title}`} className={secondaryButtonClass}>
+                {listing.photoIds.length === 0 ? 'Edit and add photos' : 'Edit'}
+              </Link>
+              <button
+                type="button"
+                disabled={busy}
+                aria-label={`${actionLabel} ${listing.title}`}
+                onClick={() => void handleToggle()}
+                className={secondaryButtonClass}
+              >
+                {actionLabel}
+              </button>
+            </>
+          )}
+          {isActive && !hasBuyer && (
             <Link to={`/listings/${listing.id}`} aria-label={`View ${listing.title}`} className={secondaryButtonClass}>
               View
             </Link>

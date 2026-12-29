@@ -9,7 +9,7 @@ export function AuthPage() {
   const { login, register } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const stateMessage = (location.state as { message?: string } | null)?.message;
+  const { message: stateMessage, from } = (location.state ?? {}) as { message?: string; from?: string };
 
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [fullName, setFullName] = useState('');
@@ -28,7 +28,8 @@ export function AuthPage() {
       } else {
         await register(fullName, email, password);
       }
-      navigate('/');
+      // Back to where they were, such as the item they want to buy.
+      navigate(from ?? '/');
     } catch (err) {
       if (err instanceof ApiError && err.fieldErrors) {
         const details = Object.values(err.fieldErrors).join('. ');

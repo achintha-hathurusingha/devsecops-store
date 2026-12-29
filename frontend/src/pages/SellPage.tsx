@@ -130,8 +130,8 @@ function HowSellingWorks() {
         ))}
       </ol>
       <p className="mt-5 border-t border-ink-200 pt-4 text-sm text-ink-600">
-        Paying through the site is not open yet, so buyers can look but cannot buy. Never ask them to pay you another
-        way.
+        The site holds the buyer&apos;s payment until they accept the item, and keeps a 5% commission. This demo uses
+        test money, and paying out to a bank is not built yet.
       </p>
     </section>
   );

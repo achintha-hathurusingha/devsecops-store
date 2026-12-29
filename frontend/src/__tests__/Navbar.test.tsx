@@ -60,6 +60,8 @@ describe('Navbar', () => {
       expect(screen.getByText('Store Admin')).toBeInTheDocument();
     });
     expect(screen.getByRole('link', { name: /admin/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Deals' })).toHaveAttribute('href', '/deals');
+    expect(screen.getByRole('link', { name: 'Disputes' })).toHaveAttribute('href', '/moderation');
     expect(screen.getByRole('link', { name: /orders/i })).toBeInTheDocument();
     expect(screen.getByTestId('cart-badge')).toHaveTextContent('3');
 

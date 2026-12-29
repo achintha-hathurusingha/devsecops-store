@@ -21,6 +21,7 @@ const phoneListing: MyListing = {
   priceLkr: 195000,
   newPriceLkr: null,
   status: 'ACTIVE',
+  saleState: 'FOR_SALE',
   photoIds: [],
   createdAt: '2026-12-28T10:00:00Z',
   updatedAt: '2026-12-28T10:00:00Z',
@@ -40,6 +41,7 @@ const laptopListing: MyListing = {
   priceLkr: 240000,
   newPriceLkr: null,
   status: 'PAUSED',
+  saleState: 'FOR_SALE',
   photoIds: [],
   createdAt: '2026-12-28T11:00:00Z',
   updatedAt: '2026-12-28T11:00:00Z',
@@ -190,5 +192,21 @@ describe('MyListingsPage', () => {
     await user.click(screen.getByRole('button', { name: 'Previous' }));
     expect(await screen.findByText('Page 1 of 2')).toBeInTheDocument();
     expect(list).toHaveBeenLastCalledWith('jwt', 0, 10);
+  });
+
+  it('points to the deal instead of offering changes once someone is buying', async () => {
+    vi.spyOn(api, 'listMyListings').mockResolvedValue(
+      paged([
+        { ...phoneListing, saleState: 'RESERVED' },
+        { ...laptopListing, saleState: 'SOLD' },
+      ]),
+    );
+    renderPage();
+
+    expect(await screen.findByText('Reserved')).toBeInTheDocument();
+    expect(screen.getByText('Sold')).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: 'See the deal' })).toHaveLength(2);
+    expect(screen.queryByRole('link', { name: /^(Edit|View)/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^(Pause|Resume)/ })).not.toBeInTheDocument();
   });
 });

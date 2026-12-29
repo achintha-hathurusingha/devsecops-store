@@ -4,6 +4,10 @@ import type {
   AuthResponse,
   CartResponse,
   Category,
+  DealAction,
+  DealActionBody,
+  DealDetails,
+  DealSummary,
   ListingPayload,
   ListingSearchParams,
   MyListing,
@@ -18,6 +22,8 @@ import type {
   SellerProfile,
   SellerReview,
   SellerStatus,
+  StartDealPayload,
+  TrialBalance,
   UserProfile,
 } from '../types';
 
@@ -102,6 +108,17 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
 /** Public address of a photo, for use in an img tag. */
 export function listingPhotoUrl(listingId: number, photoId: number): string {
   return `${API_BASE}/api/v1/listings/${listingId}/photos/${photoId}`;
+}
+
+const MODERATION_DEALS = '/api/v1/moderation/deals';
+
+const dealPath = (asModerator: boolean, dealId: number) =>
+  `${asModerator ? MODERATION_DEALS : '/api/v1/deals'}/${dealId}`;
+
+/** Such as REPORT_PROBLEM, which is sent to /report-problem. Only moderators can release or refund. */
+function dealActionPath(dealId: number, action: DealAction): string {
+  const asModerator = action === 'RELEASE' || action === 'REFUND';
+  return `${dealPath(asModerator, dealId)}/${action.toLowerCase().replaceAll('_', '-')}`;
 }
 
 export const api = {
@@ -201,6 +218,30 @@ export const api = {
   /** The owner's view, which also works while the listing is paused. */
   getMyListingPhoto: async (token: string, listingId: number, photoId: number): Promise<Blob> =>
     (await send(`/api/v1/seller/listings/${listingId}/photos/${photoId}`, {}, token)).blob(),
+
+  // Deals
+  startDeal: (token: string, payload: StartDealPayload, idempotencyKey: string) =>
+    request<DealDetails>(
+      '/api/v1/deals',
+      { method: 'POST', body: JSON.stringify(payload), headers: { 'Idempotency-Key': idempotencyKey } },
+      token,
+    ),
+  listDeals: (token: string, role: 'BUYER' | 'SELLER', page: number, size: number) =>
+    request<PagedResponse<DealSummary>>(`/api/v1/deals?role=${role}&page=${page}&size=${size}`, {}, token),
+  getDeal: (token: string, dealId: number, asModerator: boolean) =>
+    request<DealDetails>(dealPath(asModerator, dealId), {}, token),
+  getDealPhoto: async (token: string, dealId: number, photoId: number, asModerator: boolean): Promise<Blob> =>
+    (await send(`${dealPath(asModerator, dealId)}/photos/${photoId}`, {}, token)).blob(),
+  actOnDeal: (token: string, dealId: number, action: DealAction, body?: DealActionBody) =>
+    request<DealDetails>(
+      dealActionPath(dealId, action),
+      { method: 'POST', body: body && JSON.stringify(body) },
+      token,
+    ),
+  getSellerBalance: (token: string) => request<{ owedLkr: number }>('/api/v1/seller/balance', {}, token),
+  listDisputes: (token: string, page: number, size: number) =>
+    request<PagedResponse<DealSummary>>(`${MODERATION_DEALS}?page=${page}&size=${size}`, {}, token),
+  adminGetLedger: (token: string) => request<TrialBalance>('/api/v1/admin/ledger', {}, token),
 
   // Admin
   adminListSellers: (token: string, params: { status?: SellerStatus; page: number; size: number }) => {

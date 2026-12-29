@@ -25,6 +25,7 @@ const created: MyListing = {
   priceLkr: 60000,
   newPriceLkr: 100000,
   status: 'ACTIVE',
+  saleState: 'FOR_SALE',
   photoIds: [],
   createdAt: '2026-12-28T10:00:00Z',
   updatedAt: '2026-12-28T10:00:00Z',

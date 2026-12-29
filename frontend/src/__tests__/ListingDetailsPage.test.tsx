@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, api } from '../api/client';
+import { AuthProvider } from '../context/AuthContext';
 import { ListingDetailsPage } from '../pages/ListingDetailsPage';
 import type { PublicListing } from '../types';
 
@@ -45,10 +46,12 @@ const laptopListing: PublicListing = {
 function renderPage(initialEntry: string) {
   render(
     <MemoryRouter initialEntries={[initialEntry]}>
-      <Routes>
-        <Route path="/listings/:id" element={<ListingDetailsPage />} />
-        <Route path="/listings" element={<p>Listings page</p>} />
-      </Routes>
+      <AuthProvider>
+        <Routes>
+          <Route path="/listings/:id" element={<ListingDetailsPage />} />
+          <Route path="/listings" element={<p>Listings page</p>} />
+        </Routes>
+      </AuthProvider>
     </MemoryRouter>,
   );
 }
@@ -77,7 +80,7 @@ describe('ListingDetailsPage', () => {
     expect(
       screen.getByText("The seller gave this phone's IMEI. It is kept private to protect the owner."),
     ).toBeInTheDocument();
-    expect(screen.getByText('Buying is coming soon. Never pay a seller outside this site.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Sign in to buy' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to listings' })).toHaveAttribute('href', '/listings');
   });
 
