@@ -10,12 +10,12 @@ const linkClass = ({ isActive }: { isActive: boolean }) =>
   }`;
 
 export function Navbar() {
-  const { user, isAdmin, logout } = useAuth();
+  const { user, isAdmin, isModerator, logout } = useAuth();
   const { cart } = useCart();
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  // The cart belongs to the old gear shop only, so marketplace visitors never meet an unrelated cart.
-  const showCart = cart.totalItems > 0 || pathname === '/gear' || pathname === '/cart';
+  // The cart and orders belong to the old gear shop only, so marketplace visitors never meet them.
+  const showCart = cart.totalItems > 0 || pathname === '/gear' || pathname === '/cart' || pathname === '/orders';
 
   const handleLogout = () => {
     logout();
@@ -38,13 +38,23 @@ export function Navbar() {
             Sell
           </NavLink>
           {user && (
-            <NavLink to="/orders" className={linkClass}>
-              Orders
+            <NavLink to="/deals" className={linkClass}>
+              Deals
+            </NavLink>
+          )}
+          {isModerator && (
+            <NavLink to="/moderation" className={linkClass}>
+              Disputes
             </NavLink>
           )}
           {isAdmin && (
             <NavLink to="/admin" className={linkClass}>
               Admin
+            </NavLink>
+          )}
+          {user && showCart && (
+            <NavLink to="/orders" className={linkClass}>
+              Orders
             </NavLink>
           )}
           {showCart && (

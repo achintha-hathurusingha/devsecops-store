@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ApiError, api, listingPhotoUrl } from '../api/client';
+import { BuyBox } from '../components/BuyBox';
 import { NoPhoto } from '../components/ListingCard';
 import type { PublicListing } from '../types';
 import { formatLkr, humanize, savingOf } from '../utils/format';
@@ -148,9 +149,7 @@ export function ListingDetailsPage() {
             </div>
           )}
 
-          <p className="mt-5 rounded-2xl border border-ink-900 bg-white px-4 py-3 font-medium text-ink-900">
-            Buying is coming soon. Never pay a seller outside this site.
-          </p>
+          <BuyBox listing={listing} />
 
           <section aria-labelledby="report-heading" className="mt-6 rounded-2xl border border-ink-200 bg-white p-5">
             <h2 id="report-heading" className="text-lg font-semibold text-ink-900">

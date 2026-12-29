@@ -76,8 +76,8 @@ describe('HomePage', () => {
 
     expect(await screen.findByText('Nothing is for sale yet.')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Just listed' })).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'How buying will work' })).toBeInTheDocument();
-    expect(screen.getByText(/Paying through the site is not open yet/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'How buying works' })).toBeInTheDocument();
+    expect(screen.getByText(/This demo uses test money/)).toBeInTheDocument();
   });
 
   it('searches safely with whatever the visitor types', async () => {

@@ -23,6 +23,8 @@ public class DataSeeder implements ApplicationRunner {
     private final String adminPassword;
     private final String customerEmail;
     private final String customerPassword;
+    private final String moderatorEmail;
+    private final String moderatorPassword;
 
     public DataSeeder(
             UserRepository userRepository,
@@ -31,7 +33,9 @@ public class DataSeeder implements ApplicationRunner {
             @Value("${app.seed.admin-email:admin@devopsstore.local}") String adminEmail,
             @Value("${app.seed.admin-password:}") String adminPassword,
             @Value("${app.seed.customer-email:customer@devopsstore.local}") String customerEmail,
-            @Value("${app.seed.customer-password:}") String customerPassword
+            @Value("${app.seed.customer-password:}") String customerPassword,
+            @Value("${app.seed.moderator-email:moderator@devopsstore.local}") String moderatorEmail,
+            @Value("${app.seed.moderator-password:}") String moderatorPassword
     ) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
@@ -40,6 +44,8 @@ public class DataSeeder implements ApplicationRunner {
         this.adminPassword = adminPassword;
         this.customerEmail = customerEmail;
         this.customerPassword = customerPassword;
+        this.moderatorEmail = moderatorEmail;
+        this.moderatorPassword = moderatorPassword;
     }
 
     @Override
@@ -49,6 +55,7 @@ public class DataSeeder implements ApplicationRunner {
         }
         seedUserIfAbsent(adminEmail, "Store Administrator", adminPassword, Role.ADMIN);
         seedUserIfAbsent(customerEmail, "Demo Customer", customerPassword, Role.CUSTOMER);
+        seedUserIfAbsent(moderatorEmail, "Demo Moderator", moderatorPassword, Role.MODERATOR);
     }
 
     private void seedUserIfAbsent(String email, String fullName, String rawPassword, Role role) {

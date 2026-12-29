@@ -7,6 +7,8 @@ interface AuthContextValue {
   token: string | null;
   loading: boolean;
   isAdmin: boolean;
+  /** Can settle disputes. Administrators can too. */
+  isModerator: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (fullName: string, email: string, password: string) => Promise<void>;
   logout: () => void;
@@ -74,6 +76,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         token,
         loading,
         isAdmin: user?.role === 'ADMIN',
+        isModerator: user?.role === 'ADMIN' || user?.role === 'MODERATOR',
         login,
         register,
         logout,

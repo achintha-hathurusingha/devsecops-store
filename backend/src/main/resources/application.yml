@@ -67,6 +67,8 @@ app:
     admin-password: ${APP_SEED_ADMIN_PASSWORD:}
     customer-email: ${APP_SEED_CUSTOMER_EMAIL:customer@devopsstore.local}
     customer-password: ${APP_SEED_CUSTOMER_PASSWORD:}
+    moderator-email: ${APP_SEED_MODERATOR_EMAIL:moderator@devopsstore.local}
+    moderator-password: ${APP_SEED_MODERATOR_PASSWORD:}
   cache:
     categories-ttl: ${CACHE_CATEGORIES_TTL:5m}
     products-ttl: ${CACHE_PRODUCTS_TTL:60s}
@@ -83,6 +85,15 @@ app:
       cleanup-cron: ${IDEMPOTENCY_CLEANUP_CRON:0 0 * * * *}
       in-progress-wait-attempts: ${IDEMPOTENCY_WAIT_ATTEMPTS:5}
       in-progress-wait-ms: ${IDEMPOTENCY_WAIT_MS:40}
+  deals:
+    # The Sell page also states the commission, so change both.
+    commission-percent: ${DEAL_COMMISSION_PERCENT:5}
+    time-to-pay: ${DEAL_TIME_TO_PAY:30m}
+    time-to-ship: ${DEAL_TIME_TO_SHIP:3d}
+    time-to-confirm: ${DEAL_TIME_TO_CONFIRM:14d}
+    time-to-inspect: ${DEAL_TIME_TO_INSPECT:3d}
+    max-unpaid-per-buyer: ${DEAL_MAX_UNPAID_PER_BUYER:3}
+    jobs-delay: ${DEAL_JOBS_DELAY:30s}
   audit:
     retention-days: ${AUDIT_RETENTION_DAYS:90}
     cleanup-cron: ${AUDIT_CLEANUP_CRON:0 30 2 * * *}

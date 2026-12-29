@@ -135,9 +135,14 @@ public class SellerListingService {
                 .orElseThrow(() -> new AccessDeniedException("Only approved sellers can manage listings"));
     }
 
+    /** Refuses once someone is buying the item, so what they agreed to buy and its photos cannot change. */
     private Listing lockOwned(String email, Long id) {
-        return listingRepository.findOwnedForUpdate(id, approvedSeller(email).getId())
+        Listing listing = listingRepository.findOwnedForUpdate(id, approvedSeller(email).getId())
                 .orElseThrow(() -> notFound(id));
+        if (listing.getSaleState() != SaleState.FOR_SALE) {
+            throw new ConflictException("This item is reserved or sold, so its listing cannot be changed");
+        }
+        return listing;
     }
 
     private void applyFields(Listing listing, ListingDtos.ListingRequest request) {

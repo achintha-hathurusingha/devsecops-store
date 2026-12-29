@@ -4,13 +4,17 @@ import { Navbar } from './components/Navbar';
 import { AuthProvider } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
+import { AdminLedgerPage } from './pages/AdminLedgerPage';
 import { AdminSellersPage } from './pages/AdminSellersPage';
 import { AuthPage } from './pages/AuthPage';
 import { CartCheckoutPage } from './pages/CartCheckoutPage';
+import { DealPage } from './pages/DealPage';
+import { DealsPage } from './pages/DealsPage';
 import { HomePage } from './pages/HomePage';
 import { ListingDetailsPage } from './pages/ListingDetailsPage';
 import { ListingFormPage } from './pages/ListingFormPage';
 import { ListingsPage } from './pages/ListingsPage';
+import { ModerationPage } from './pages/ModerationPage';
 import { MyListingsPage } from './pages/MyListingsPage';
 import { OrdersPage } from './pages/OrdersPage';
 import { SellPage } from './pages/SellPage';
@@ -36,7 +40,12 @@ export function App() {
                 <Route path="/sell/listings" element={<MyListingsPage />} />
                 <Route path="/sell/listings/new" element={<ListingFormPage />} />
                 <Route path="/sell/listings/:id/edit" element={<ListingFormPage />} />
+                <Route path="/deals" element={<DealsPage />} />
+                <Route path="/deals/:id" element={<DealPage key="party" />} />
+                <Route path="/moderation" element={<ModerationPage />} />
+                <Route path="/moderation/deals/:id" element={<DealPage key="moderator" asModerator />} />
                 <Route path="/admin" element={<AdminDashboardPage />} />
+                <Route path="/admin/ledger" element={<AdminLedgerPage />} />
                 <Route path="/admin/sellers" element={<AdminSellersPage />} />
               </Routes>
             </main>

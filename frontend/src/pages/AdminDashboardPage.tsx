@@ -187,12 +187,20 @@ export function AdminDashboardPage() {
           <h1 className="text-2xl font-bold text-ink-900">Admin Operations Dashboard</h1>
           <p className="text-sm text-ink-500">Inventory control and order fulfillment</p>
         </div>
-        <Link
-          to="/admin/sellers"
-          className="rounded-xl border border-ink-200 bg-white px-4 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50"
-        >
-          Seller applications
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            to="/admin/ledger"
+            className="rounded-xl border border-ink-200 bg-white px-4 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50"
+          >
+            Money
+          </Link>
+          <Link
+            to="/admin/sellers"
+            className="rounded-xl border border-ink-200 bg-white px-4 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50"
+          >
+            Seller applications
+          </Link>
+        </div>
       </div>
 
       {message && (

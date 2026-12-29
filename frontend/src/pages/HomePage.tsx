@@ -103,10 +103,10 @@ export function HomePage() {
 
       <section aria-labelledby="safe-heading" className="mt-16 border-t border-ink-900 pt-8">
         <h2 id="safe-heading" className="text-2xl font-bold tracking-tight text-ink-900">
-          How buying will work
+          How buying works
         </h2>
         <p className="mt-2 max-w-2xl text-ink-600">
-          Paying through the site is not open yet. Until it is, please don&apos;t send money to any seller.
+          This demo uses test money, so no real payment is ever taken. Never pay a seller outside the site.
         </p>
         <ol className="mt-6 grid gap-6 sm:grid-cols-3">
           <Step number={1} title="You pay the site">

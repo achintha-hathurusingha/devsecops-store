@@ -4,15 +4,7 @@ import { CheckCircle2, Minus, Plus, ShoppingCart, Trash2 } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
-
-function generateIdempotencyKey(): string {
-  if (typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
-  }
-  // Browsers offer randomUUID only over HTTPS or on localhost. getRandomValues also works over HTTP.
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  return `chk-${Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
-}
+import { generateIdempotencyKey } from '../utils/idempotency';
 
 export function CartCheckoutPage() {
   const { user, token } = useAuth();
