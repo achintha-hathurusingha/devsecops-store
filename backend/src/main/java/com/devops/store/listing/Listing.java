@@ -70,6 +70,10 @@ public class Listing {
     @Column(nullable = false, length = 20)
     private ListingStatus status = ListingStatus.ACTIVE;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "sale_state", nullable = false, length = 20)
+    private SaleState saleState = SaleState.FOR_SALE;
+
     @Version
     @Column(nullable = false)
     private Long version = 0L;
@@ -133,6 +137,9 @@ public class Listing {
 
     public ListingStatus getStatus() { return status; }
     public void setStatus(ListingStatus status) { this.status = status; }
+
+    public SaleState getSaleState() { return saleState; }
+    public void setSaleState(SaleState saleState) { this.saleState = saleState; }
 
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }

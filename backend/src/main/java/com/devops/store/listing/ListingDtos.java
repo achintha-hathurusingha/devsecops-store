@@ -92,6 +92,7 @@ public final class ListingDtos {
             BigDecimal priceLkr,
             BigDecimal newPriceLkr,
             ListingStatus status,
+            SaleState saleState,
             List<Long> photoIds,
             Instant createdAt,
             Instant updatedAt
@@ -111,6 +112,7 @@ public final class ListingDtos {
                     listing.getPriceLkr(),
                     listing.getNewPriceLkr(),
                     listing.getStatus(),
+                    listing.getSaleState(),
                     photoIds,
                     listing.getCreatedAt(),
                     listing.getUpdatedAt()

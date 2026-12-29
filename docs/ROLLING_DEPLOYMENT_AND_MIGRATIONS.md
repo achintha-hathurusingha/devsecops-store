@@ -1,6 +1,6 @@
 # Rolling Deployment & Database Migration Strategy
 
-## 1. Expand-Only Schema Policy (V3 to V5.1)
+## 1. Expand-Only Schema Policy (V3 to V6)
 
 These migrations are strictly **additive (expand-only)** so old (`v1`) and new (`v2`) ECS replicas can run concurrently against the same MySQL 8.4 database during rolling updates and roll back without destructive DDL:
 
@@ -10,6 +10,7 @@ These migrations are strictly **additive (expand-only)** so old (`v1`) and new (
 | `V4__checkout_idempotency_and_admin_audit.sql` | Creates new tables `checkout_idempotency` and `admin_audit_logs`. | Completely invisible to `v1` code; existing `orders`, `order_items`, `cart_items`, and `users` tables are unaltered. | Safe — tables remain dormant if rolling back to `v1`. |
 | `V5__sellers_and_listings.sql` | Creates new tables `seller_profiles`, `listings` and `listing_photos`. | Invisible to older code; no existing table is altered. | Safe — tables remain dormant after a rollback. |
 | `V5_1__listing_new_price.sql` | Adds the optional column `listings.new_price_lkr`. | Older versions ignore it, and existing rows stay `NULL`. | Safe - the column stays unused if rolling back. |
+| `V6__deals_and_ledger.sql` | Creates the deal and ledger tables, and adds `listings.sale_state` with the default `FOR_SALE`. | Older versions ignore the column, so they still show reserved items and let the seller edit them. They cannot sell anything. | Pause sales first. Rolling back stops the timers, so open deals wait until the new version is back. Do not give anyone the `MODERATOR` role before every server is updated, because older versions cannot read it. |
 
 ### Pre-Flight Data Validation (Before Applying V3)
 MySQL 8.4 validates existing rows when adding `chk_products_stock_non_negative`. Run this check on any pre-existing database before deploying:

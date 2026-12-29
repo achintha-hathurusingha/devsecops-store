@@ -89,6 +89,43 @@ One account can both buy and sell. Applications use made-up details only: never 
 
 Anyone who is not an approved seller gets `403 Forbidden`. Another seller's listing returns `404 Not Found`. Creating, editing or resuming a listing returns `409 Conflict` when the same IMEI is already in an active listing.
 
+A listing that is reserved or sold (`saleState`) cannot be changed: every write returns `409 Conflict`.
+
+## Deals (`/api/v1/deals`)
+
+Buying with the money held by the site. **Test money only.** The full state diagram is in [MARKETPLACE_PLAN.md](MARKETPLACE_PLAN.md).
+
+| Method | Endpoint | Auth | Description |
+| --- | --- | --- | --- |
+| `POST` | `/api/v1/deals` | Bearer | Reserve an item with `{ listingId, expectedPriceLkr, deliveryAddress }` (`201 Created`). Needs an `Idempotency-Key` header of 8 to 64 letters, digits or dashes. Repeating a key returns the same deal. |
+| `GET` | `/api/v1/deals` | Bearer | Your own deals, newest first (`role`: `BUYER` or `SELLER`, `page`, `size` max `50`). |
+| `GET` | `/api/v1/deals/{id}` | Buyer or seller | One deal with its history. `summary.actions` lists what you can do now. |
+| `GET` | `/api/v1/deals/{id}/photos/{photoId}` | Buyer or seller | A photo of the item, which is no longer public once it is reserved. |
+| `POST` | `/api/v1/deals/{id}/pay` | Buyer | Pay the full price with test money. |
+| `POST` | `/api/v1/deals/{id}/cancel` | Buyer or seller | Cancel before the item is sent. A payment is refunded. |
+| `POST` | `/api/v1/deals/{id}/ship` | Seller | Send `{ carrier, trackingNumber }`. |
+| `POST` | `/api/v1/deals/{id}/confirm-delivery` | Buyer | The item arrived. Starts the time to check it. |
+| `POST` | `/api/v1/deals/{id}/accept` | Buyer | Release the money to the seller. |
+| `POST` | `/api/v1/deals/{id}/report-problem` | Buyer | Stop the money and ask a moderator, with `{ note }`. |
+| `POST` | `/api/v1/deals/{id}/report-delivered` | Seller | Ask a moderator to look when the buyer does not confirm, with `{ note }`. |
+| `GET` | `/api/v1/seller/balance` | Bearer | What the site owes you for completed sales. |
+
+Someone else's deal returns `404 Not Found`. An action that is not allowed now returns `409 Conflict`, as do an item that someone else reserved, a price that has changed, your own item, and a fourth unpaid reservation.
+
+## Moderation (`/api/v1/moderation/deals`)
+
+Requires `ROLE_MODERATOR` or `ROLE_ADMIN`. A deal can be seen here only while it is disputed.
+
+| Method | Endpoint | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/moderation/deals` | Moderator | Disputed deals, longest waiting first (`page`, `size` max `50`). |
+| `GET` | `/api/v1/moderation/deals/{id}` | Moderator | One disputed deal, without the delivery address. |
+| `GET` | `/api/v1/moderation/deals/{id}/photos/{photoId}` | Moderator | A photo of the item. |
+| `POST` | `/api/v1/moderation/deals/{id}/release` | Moderator | Side with the seller, with `{ note }`. |
+| `POST` | `/api/v1/moderation/deals/{id}/refund` | Moderator | Side with the buyer, with `{ note }`. |
+
+Settling your own deal returns `409 Conflict`. Every decision is written to the audit log.
+
 ## Admin Operations (`/api/v1/admin`)
 
 Requires `ROLE_ADMIN`. Non-admin tokens receive `403 Forbidden`. All mutations persist an atomic audit record in `admin_audit_logs`.
@@ -105,6 +142,7 @@ Requires `ROLE_ADMIN`. Non-admin tokens receive `403 Forbidden`. All mutations p
 | `GET` | `/api/v1/admin/sellers` | Admin | Paginated seller applications, oldest first (`page`, `size` max `50`, optional `status`: `PENDING`, `APPROVED`, `REJECTED`). |
 | `POST` | `/api/v1/admin/sellers/{id}/approve` | Admin | Approve a pending application. Returns `409 Conflict` if it was already decided or is your own. |
 | `POST` | `/api/v1/admin/sellers/{id}/reject` | Admin | Reject a pending application with `{ reason }`, which the applicant can see. Same `409` rules. |
+| `GET` | `/api/v1/admin/ledger` | Admin | Account balances added up from every ledger entry, and whether the books balance. |
 | `GET` | `/api/v1/admin/audit-logs` | Admin | Paginated read-only admin mutation audit log (`page`, `size`, optional `action`, `entityType`). |
 
 ## Observability (`/actuator`)

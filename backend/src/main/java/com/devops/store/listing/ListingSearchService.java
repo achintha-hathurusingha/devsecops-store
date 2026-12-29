@@ -15,7 +15,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Public search. Shows only active listings of approved sellers, and never any part of an IMEI. */
+/** Public search. Shows only active listings that nobody is buying, and never any part of an IMEI. */
 @Service
 public class ListingSearchService {
 
@@ -79,6 +79,7 @@ public class ListingSearchService {
     private Specification<Listing> matching(ListingDtos.ListingSearchRequest request) {
         List<Specification<Listing>> filters = new ArrayList<>();
         filters.add((listing, query, cb) -> cb.equal(listing.get("status"), ListingStatus.ACTIVE));
+        filters.add((listing, query, cb) -> cb.equal(listing.get("saleState"), SaleState.FOR_SALE));
         filters.add((listing, query, cb) -> cb.equal(listing.get("seller").get("status"), SellerStatus.APPROVED));
         if (request.q() != null && !request.q().isEmpty()) {
             // One combined text, so "samsung s23" matches the brand and the model together.

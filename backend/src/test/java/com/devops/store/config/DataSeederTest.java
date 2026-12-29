@@ -27,14 +27,14 @@ class DataSeederTest {
     void skipsWhenDisabledOrPasswordsBlank() {
         DataSeeder disabled = new DataSeeder(
                 userRepository, passwordEncoder, false,
-                "admin@test.local", "AdminPass123!", "cust@test.local", "CustPass123!"
+                "admin@test.local", "AdminPass123!", "cust@test.local", "CustPass123!", "mod@test.local", ""
         );
         disabled.run(new DefaultApplicationArguments());
         verify(userRepository, never()).save(any());
 
         DataSeeder blank = new DataSeeder(
                 userRepository, passwordEncoder, true,
-                "admin@test.local", " ", "cust@test.local", ""
+                "admin@test.local", " ", "cust@test.local", "", "mod@test.local", ""
         );
         blank.run(new DefaultApplicationArguments());
         verify(userRepository, never()).save(any());
@@ -48,7 +48,7 @@ class DataSeederTest {
 
         DataSeeder seeder = new DataSeeder(
                 userRepository, passwordEncoder, true,
-                "admin@test.local", "AdminPass123!", "cust@test.local", "CustPass123!"
+                "admin@test.local", "AdminPass123!", "cust@test.local", "CustPass123!", "mod@test.local", ""
         );
         seeder.run(new DefaultApplicationArguments());
 

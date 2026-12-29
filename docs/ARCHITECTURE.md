@@ -8,13 +8,13 @@ Modern DevOps Store is a containerized 3-tier e-commerce platform built as a **m
 flowchart LR
     Browser["Browser / Playwright E2E"] --> Nginx["Frontend Container (Nginx + React SPA)"]
     Nginx -->|/api, /actuator, /swagger-ui| Backend["Backend Container (Spring Boot 4 / Java 21)"]
-    Backend --> MySQL[("MySQL 8.4 + Flyway V1-V5.1")]
+    Backend --> MySQL[("MySQL 8.4 + Flyway V1-V6")]
     Backend --> Redis[("Redis / Valkey 8 Cache")]
 ```
 
 ## Layering & Modular Monolith Design
 
-Each domain module (`auth`, `catalog`, `cart`, `order`, `seller`, `listing`, `admin`) follows a strict Controller -> Service -> Repository boundary:
+Each domain module (`auth`, `catalog`, `cart`, `order`, `seller`, `listing`, `deal`, `ledger`, `admin`) follows a strict Controller -> Service -> Repository boundary:
 
 1. **Controllers**: Handle HTTP routing, Bean Validation (`@Valid`), OpenAPI annotations, and HTTP status codes.
 2. **Services**: Own transactional boundaries, authorization checks, concurrency locking/retries, audit logging, and cache recovery/invalidation.
@@ -63,6 +63,25 @@ Each domain module (`auth`, `catalog`, `cart`, `order`, `seller`, `listing`, `ad
 - Uploaded photos are decoded and saved as new JPEGs of at most about 1600 pixels per side. This removes GPS positions and anything hidden in the file, and the pixel count is checked before decoding so a small file cannot use up the memory.
 - Photos are stored in MySQL behind `PhotoStorage`, so Phase 4 can move them to S3. Adding one locks the listing and runs as `READ_COMMITTED`, because the default level would count the photos from before the wait.
 
+## Deals and Ledger (Marketplace Phase 2)
+
+The site holds the buyer's money until they accept the item. Payments are pretend until Phase 3.
+
+- `DealAction.allowed` is the only place that decides who may do what, and when. The API uses it to refuse actions, and sends the same list to the pages, so they cannot offer a wrong button.
+- `DealService.move` is the only place where a status changes. It writes the history, the ledger and the listing in the same database transaction.
+- Every change locks the deal and then checks it again. When a complaint and the automatic release happen together, one wins and the other gets `409 Conflict`.
+- A generated column with a unique key lets the database refuse a second open deal for one item, even if the code had a bug.
+- The timer runs every 30 seconds. Two servers can run it at once, because each deal is locked and checked again.
+- Refunds are sent outside any database transaction and recorded afterwards. If the app stops in between, the refund is sent again with the same reference, so a payment provider must not refund one reference twice.
+- The ledger is double-entry. `Ledger` refuses a transaction that does not balance, and has no method to change or delete one. A unique business key stops an event being posted twice.
+- The commission is rounded down, in the seller's favour, and fixed when the deal starts.
+
+**Known limits**
+
+- Only the code protects ledger rows from being changed. A separate database user that can only read and add ledger rows needs changes to staging and AWS, and is planned with Phase 4.
+- A payment of the wrong amount is refused, not kept for review. The pretend provider cannot cause this. PayHere can, so Phase 3 must handle it.
+- Nobody is notified. Buyers and sellers must open the site to see that something changed.
+
 ## Redis Resilience & Caching Trade-Offs
 
 - **Explicit Bounded TTLs**: `categories` defaults to `5m` (`CACHE_CATEGORIES_TTL`) and `products` defaults to `60s` (`CACHE_PRODUCTS_TTL`) to bound stale data lifetime.
@@ -97,4 +116,4 @@ Reserve headroom above peak surge connections for Flyway, monitoring, and admin 
 - **Release Identification**: `spring-boot:build-info` + `ReleaseInfoContributor` expose safe metadata (`name`, `environment`, `version`, `commit`) at `/actuator/info` with `management.info.env.enabled=false`.
 - **Custom Micrometer Metrics**: `store.checkout.success`, `store.checkout.failure`, `store.checkout.db_retry`, `store.checkout.db_retry_exhausted`, `store.checkout.idempotent_replay`, `store.checkout.idempotent_conflict`, `store.cache.errors`, `store.cache.recovery_clear`, `store.admin.audit.events`.
 
-See [ROLLING_DEPLOYMENT_AND_MIGRATIONS.md](ROLLING_DEPLOYMENT_AND_MIGRATIONS.md) for expand-only V3 to V5.1 migration safety, mixed-version `@Version` considerations, and rollback procedures.
+See [ROLLING_DEPLOYMENT_AND_MIGRATIONS.md](ROLLING_DEPLOYMENT_AND_MIGRATIONS.md) for expand-only V3 to V6 migration safety, mixed-version `@Version` considerations, and rollback procedures.

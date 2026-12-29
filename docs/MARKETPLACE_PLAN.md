@@ -50,11 +50,11 @@ stateDiagram-v2
     RESERVED --> FUNDED: payment confirmed
     FUNDED --> SHIPPED: seller adds tracking
     FUNDED --> REFUND_PENDING: not shipped in 3 days, or cancelled
-    SHIPPED --> DELIVERED: buyer confirms, or seller adds courier proof
-    SHIPPED --> DISPUTED: buyer reports a problem
+    SHIPPED --> DELIVERED: buyer confirms
+    SHIPPED --> DISPUTED: buyer reports a problem, seller says it arrived, or 14 days pass
     DELIVERED --> COMPLETED: buyer accepts, or 3 days pass
     DELIVERED --> DISPUTED: buyer reports a problem
-    DISPUTED --> COMPLETED: moderator sides with seller
+    DISPUTED --> COMPLETED: moderator sides with seller, or buyer accepts
     DISPUTED --> REFUND_PENDING: moderator sides with buyer
     REFUND_PENDING --> REFUNDED: refund confirmed
     EXPIRED --> [*]
